@@ -20,6 +20,7 @@
 
 <p align="center">
   <img alt="Version 1.0.0" src="https://img.shields.io/badge/version-1.0.0-1f6b52">
+  <img alt="Windows-focused" src="https://img.shields.io/badge/platform-Windows--focused-1f6b52">
   <img alt="Node 24 or later" src="https://img.shields.io/badge/node-%E2%89%A524-1f6b52">
   <img alt="License: source-available" src="https://img.shields.io/badge/license-source--available-8fd3b4">
 </p>
@@ -27,6 +28,8 @@
 ---
 
 Pick a project type and Scene Margin sets up a formatted draft, with real pages that print the way they look on screen. Scripts save in your browser first and then on your own server, so they follow you between devices. It's free for any writing, including paid work, and **your scripts are always yours**.
+
+> **Windows-focused for now.** Scene Margin 1.0 is built and tested on Windows, in Edge and Chromium. The server runs anywhere Node 24 does and is also tested on Linux, but the writing app hasn't been tested in browsers on macOS or Linux yet, and some things, such as fonts and spellcheck, may behave differently there. A desktop app built with Electron is planned, to give every platform the same experience.
 
 - **Industry formatting.** 12-point Courier pages, (MORE) and (CONT'D), scene numbers like 12A, dual dialogue.
 - **Fast typing.** Enter and Tab move between elements, with autocomplete for characters and places.

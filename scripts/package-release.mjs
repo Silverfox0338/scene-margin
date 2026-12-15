@@ -28,6 +28,10 @@ for (const file of ['LICENSE', 'LICENSE-PLUGIN-API', 'THIRD_PARTY_NOTICES.txt'])
 add('START.txt', new TextEncoder().encode(`Scene Margin ${version}
 Scene Margin by Silverfox0338. Source-available under the Scene Margin License (see LICENSE).
 
+Platforms
+  Scene Margin 1.0 is Windows-focused: tested on Windows in Edge and Chromium.
+  The server runs anywhere Node 24 does. A desktop app is planned.
+
 Run it
   You need Node 24 or later. Nothing else needs installing.
   In this folder, run:

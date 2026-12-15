@@ -2,6 +2,8 @@
 
 Everything Scene Margin 1.0 can do. For setup, see the [README](README.md). For what's proposed next, see the [roadmap](ROADMAP.md).
 
+> **Windows-focused for now.** Scene Margin 1.0 is built and tested on Windows, in Edge and Chromium. The server runs anywhere Node 24 does and is also tested on Linux, but the writing app hasn't been tested in browsers on macOS or Linux yet, and some things, such as fonts and spellcheck, may behave differently there. A desktop app built with Electron is planned, to give every platform the same experience.
+
 - [Project types](#project-types)
 - [Pages and layout](#pages-and-layout)
 - [Writing](#writing)

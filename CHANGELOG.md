@@ -4,7 +4,7 @@ All notable changes to Scene Margin are listed here. Versions follow [semantic v
 
 ## 1.0.0 (2026-12-15)
 
-The first public release.
+The first public release. It is Windows-focused: built and tested on Windows in Edge and Chromium, with the server also tested on Linux. A desktop app built with Electron is planned for other platforms.
 
 - **Writing:** formatted drafts for film, television, stage, podcasts, video, games and freeform writing, with real pages, screenplay pagination, (MORE) and (CONT'D), element flow with Enter and Tab, and autocomplete.
 - **Scene numbers:** automatic numbering, fixed numbers such as 12A, and renumbering.
