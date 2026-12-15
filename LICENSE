@@ -1,0 +1,606 @@
+Scene Margin License, version 1.0
+
+Copyright (c) 2026 Silverfox0338. All rights not expressly granted in this
+license are reserved.
+
+Scene Margin is source-available software. It is not open-source software.
+You may read, use and run it as set out below, but some uses, including
+distributing modified copies and charging for access, are not allowed.
+
+
+1. Definitions
+
+   "Licensor" means Silverfox0338, the copyright holder of Scene Margin,
+   and any lawful successor or assignee of the Licensor's rights in it.
+
+   "Software" means Scene Margin as published by the Licensor: its source
+   code, built files, documentation, assets, icons and included plugins,
+   including Contributions incorporated into it under section 13, and any
+   copy, part or Modified Copy of them. It does not include Third-Party
+   Components or Plugin API Materials.
+
+   "Plugin API Materials" means the files listed in LICENSE-PLUGIN-API,
+   which are licensed separately under the MIT License.
+
+   "Third-Party Components" means fonts, libraries and other material by
+   others that the Software includes or depends on, other than
+   Contributions incorporated under section 13. Each remains under its own
+   license, whether or not it is listed in THIRD_PARTY_NOTICES.txt.
+
+   "You" means the person or legal entity exercising rights under this
+   license.
+
+   "Modify" means to change, add to, remove from, translate or adapt any
+   copyright-protected part of the Software, including its source code,
+   built files, documentation, assets, icons and included plugins, or to
+   make a work that copies or is derived from any such part. A "Modified
+   Copy" is the result. Software You write independently, without copying
+   from the Software, is not a Modified Copy even if it works in a similar
+   way. None of the following is a modification:
+     (a) compiling, building or packaging the unmodified source code;
+     (b) changing settings, preferences, themes or options through the
+         Software's own interface, command-line options, environment
+         variables or configuration files;
+     (c) configuring a server, proxy, certificate, domain name, storage
+         location or backup folder to run the Software;
+     (d) installing, enabling or disabling Independent Plugins.
+   An "unmodified copy" is a copy of the Software that is not a Modified
+   Copy, including one built or packaged from the unmodified source.
+
+   "Distribute" means to make a copy of the Software, in source or built
+   form, available to anyone outside Your Household or Organization, by
+   any means, including download links, package registries, app stores,
+   file sharing, physical media, or pre-installation on a device or image.
+   Browser delivery under section 7.4 is not Distribution.
+
+   "Host" means to run the Software so that people outside Your Household
+   or Organization can use it over a network.
+
+   "Household" means the people who live with You in one home.
+
+   "Organization" means a single company, non-profit, school, government
+   body or other legal entity, and its employees, students and contractors
+   acting for it or under its direction. Separate legal entities are
+   separate Organizations, even if they are related or under common
+   control.
+
+   "Independent Plugin" means a plugin that works only through Scene
+   Margin's documented plugin interface, runs in the plugin sandbox, and
+   contains no part of the Software other than Plugin API Materials.
+
+   "Charge" means to require or obtain anything of value, directly or
+   indirectly, in exchange for access to, use of, or copies of the
+   Software. This includes fees, subscriptions, paid memberships or
+   tiers, mandatory or expected donations, paid bundles in which the
+   Software is included, advertising, sponsorships, paid placements and
+   affiliate income shown in or tied to the Software, and selling,
+   licensing or otherwise monetizing data about its users or their User
+   Content. None of the following is Charging:
+     (a) voluntary donations that change nothing about access, features or
+         treatment;
+     (b) using the Software in commercial work, such as writing scripts
+         that are sold, produced or paid for;
+     (c) wages, salaries or fees paid for work done with the Software;
+     (d) selling or licensing Independent Plugins;
+     (e) fees for independent services that section 7.6 allows and
+         section 7.7 does not forbid;
+     (f) income from business activities that do not sell access to, use
+         of, or copies of the Software.
+
+   "User Content" means scripts, documents, comments, backups, files and
+   other material a person creates with, stores in, or imports into the
+   Software. Any part of the Software, such as its code, that is copied or
+   imported into User Content stays under this license and does not become
+   unrestricted User Content.
+
+
+2. Accepting this license
+
+   You do not have to accept this license to read the Software. Apart from
+   permissions the Licensor grants You separately in writing, the licenses
+   of Third-Party Components and Plugin API Materials, and rights the law
+   gives You (section 23), nothing else gives You permission to use, copy,
+   Modify, Host or Distribute the Software. By doing any of those things,
+   You accept this license, and every permission it grants is subject to
+   its conditions.
+
+
+3. Your work is yours
+
+   The Licensor claims no ownership of, and no rights in, User Content.
+   Using the Software does not change who owns any material. You may use
+   Your User Content for any purpose, including commercial work, and this
+   license places no conditions on it.
+
+
+4. Use
+
+   You may download, copy, install, compile, build and run the Software,
+   and make backup copies of it, for any purpose, personal or commercial,
+   on as many devices as You like. You may run it for Yourself and for
+   Your Household or Organization. This includes ordinary internal
+   commercial and educational use, such as a business using it for its
+   work or a school that charges tuition using it in teaching.
+
+   You may not Charge anyone, including members of Your Household or
+   Organization, for access to, use of, or copies of the Software. Wages,
+   tuition and other payments that are not in exchange for the Software,
+   as sections 1 and 7.5 describe, are not Charging.
+
+
+5. Changes
+
+   5.1 You may Modify the Software for use by Yourself and Your Household
+       or Organization, and to Host it as section 7 permits.
+
+   5.2 Except as section 5.3 allows, You may not Distribute a Modified
+       Copy.
+
+   5.3 Public forks. Where the Licensor publishes the Software in a public
+       repository on a code host, You may fork that repository on the same
+       host and commit changes to Your fork:
+         (a) to propose changes back to the Licensor's repository, for
+             example by pull request; or
+         (b) as Your own working copy under section 5.1, which the host
+             may require to be public.
+       Such a fork is not a breach of section 5.2. A fork that contains
+       changes must say clearly, at the top of its README or equivalent,
+       that it is a modified, unofficial copy of Scene Margin. You may not
+       present, release or advertise a fork as a separate product or
+       project, publish built copies, packages or downloads from it, or
+       invite others to use it in place of the Software. A fork remains
+       under this license.
+
+   5.4 This license does not limit the rights a code host's own terms give
+       its users to view and fork public repositories on that host.
+       Nobody receives any other right to use, Modify, Host or Distribute
+       the Software from viewing or copying a fork, except under this
+       license.
+
+   5.5 Source archives, clones and downloads that a code host produces
+       automatically from a fork permitted by section 5.3 are not
+       Distribution by You, provided You do not offer or advertise them as
+       releases. This license also does not limit the rights a code host's
+       terms give the host itself in content stored on it.
+
+
+6. Sharing unmodified copies
+
+   You may Distribute unmodified copies of the Software, as defined in
+   section 1, provided that each copy is the complete Software as
+   published by the Licensor, such as a full release or a complete copy of
+   a published version of the repository, and not individual files or
+   selected parts, and that You:
+     (a) include this license, LICENSE-PLUGIN-API and
+         THIRD_PARTY_NOTICES.txt unchanged;
+     (b) keep the credit required by section 9; and
+     (c) do not Charge for them.
+
+
+7. Hosting
+
+   7.1 You may Host the Software, unmodified or Modified, provided that
+       neither You nor anyone acting for You or in arrangement with You,
+       such as a payment processor, partner or related entity, Charges,
+       directly or indirectly, for access to it or use of it.
+
+   7.2 A hosted instance may not show advertising, carry sponsorships,
+       require payment for any feature, account, storage or support, or
+       sell, license or otherwise monetize data about its users or their
+       User Content. Section 8 sets out how User Content may be handled.
+
+       Optional paid Independent Plugins are allowed on a hosted instance.
+       Users may install plugins they bought from the plugins' owners, and
+       a host may make such plugins available, provided each plugin is
+       sold by its owner and is optional, and the instance stays fully
+       usable without it. A paid plugin may offer alternatives to or
+       improvements on features the Software already has, such as another
+       spellchecker or exporter, but no host may remove, disable, limit or
+       put behind payment any feature of the Software, so that a plugin
+       sells back what the Software gives for free. A host that sells its
+       own plugins must meet the same conditions.
+
+   7.3 Any Modified Copy You Host for people outside Your Household or
+       Organization, whether open to the public or by invitation only,
+       must state clearly, where its users can see it, that it is an
+       unofficial modified version of Scene Margin, not provided or
+       endorsed by the Licensor.
+
+   7.4 Browser delivery. When You Host the Software as permitted, You may
+       send its client-side files, including Modified JavaScript, CSS,
+       HTML, fonts, WebAssembly and other resources, to users' browsers as
+       needed for them to use the hosted instance, and those browsers may
+       cache and store them as needed for the Software to work, including
+       offline. This is not Distribution and does not breach section 5.2,
+       provided You do not otherwise offer those files for download or
+       reuse.
+
+   7.5 Paid organizations. Section 4 protects ordinary internal commercial
+       and educational use. In addition, a school, business or other
+       Organization that is paid for other things, such as tuition or
+       services, may run the Software for its students, employees and
+       contractors, and may Host it for clients free of charge, provided
+       no part of what anyone pays is in exchange for access to or use of
+       the Software. Selling access to the Software, or including it in a
+       paid product, service, plan or package, requires the Licensor's
+       written permission.
+
+   7.6 Independent services. You may charge a person or Organization for
+       the following services relating to a copy of the Software that they
+       run under this license:
+         (a) technical support and troubleshooting;
+         (b) installation and configuration;
+         (c) server administration and maintenance;
+         (d) training and tutorials;
+         (e) private customizations for an Organization, made as its
+             contractor acting for it, so that the Modified Copy stays
+             within that Organization under section 5.1 and is not
+             Distributed;
+         (f) developing Independent Plugins.
+       These services are for people and Organizations who run their own
+       copy. They do not let You charge the users of an instance You Host,
+       which sections 7.1 and 7.2 forbid.
+
+   7.7 No paid access through services. Even when providing the services
+       in section 7.6, You may not:
+         (a) require a paid support, maintenance or service agreement, or
+             any other payment, as a condition of getting, keeping access
+             to, or continuing to use the Software;
+         (b) charge for downloads, copies or updates of the Software;
+         (c) lock any feature of the Software behind a payment, including
+             a support payment;
+         (d) present what is in substance paid hosting or paid access as
+             support, administration or another service;
+         (e) sell, or charge for, a Modified Copy of the Software.
+
+
+8. User Content and hosts' responsibilities
+
+   8.1 If You Host the Software, the people who use it keep all rights in
+       their User Content. Except as section 8.2 permits, You may store,
+       process and back up User Content only to run the service for them.
+       Service providers You use to run it, such as hosting, storage or
+       backup providers, may process User Content on Your behalf only for
+       that purpose.
+
+   8.2 You may not, without the clear prior permission of each person
+       whose content it is:
+         (a) claim ownership of, or any license to, their User Content
+             beyond what running the service needs;
+         (b) license, publish or share it with anyone else, except as
+             section 8.1 allows or the law requires;
+         (c) use it to train, fine-tune, evaluate or improve any machine
+             learning or artificial intelligence system, or let anyone
+             else do so.
+       Permission under (b) or (c) must be given freely and separately for
+       that purpose, may be withdrawn at any time for future use, and may
+       not be a condition of using the service. Permission never allows
+       what section 7 forbids: You may not sell or otherwise monetize User
+       Content or data about users, or obtain anything of value for its
+       use, even with permission.
+
+   8.3 Nothing in this section stops users from exporting, publishing,
+       sharing or deleting their own User Content, including through the
+       Software's own features.
+
+   8.4 If You Host the Software, You alone are responsible for the
+       instance You run, including its security, privacy, data retention,
+       backups, availability, and compliance with the laws that apply to
+       it and to the User Content it holds. The Licensor is not
+       responsible for any of these.
+
+   8.5 Sections 8.1 to 8.4 also apply when You run the Software for other
+       people in Your Organization, such as employees or students, as if
+       You Hosted it for them.
+
+
+9. Credit and notices
+
+   9.1 Every copy You Distribute, and every instance You Host, must:
+         (a) keep this license and the copyright notices;
+         (b) show the applicable credit where its users can reasonably
+             find it, such as an About screen, a footer or a README:
+
+             For unmodified copies:
+                 Scene Margin by Silverfox0338.
+
+             For Modified Copies:
+                 Based on Scene Margin by Silverfox0338.
+
+             Version numbers may be included in the credit.
+
+         (c) for a hosted instance, give its users an easily found link
+             to the complete text of this license, LICENSE-PLUGIN-API and
+             THIRD_PARTY_NOTICES.txt.
+       The Software's own About screen satisfies (b) for unmodified
+       copies, and (c) for any copy, while it is left in place. A Modified
+       Copy must show the credit for Modified Copies, for example by
+       changing the About screen.
+
+   9.2 Every copy You keep or Modify for Yourself or Your Household or
+       Organization must keep this license and the copyright notices in
+       its files. It need not show the credit in 9.1(b) to anyone.
+
+   9.3 You may not hide, remove, obscure or make hard to find the
+       copyright notices, or, where section 9.1 requires them, the credit
+       and the links in 9.1(c), whether by design, styling, code or
+       configuration. Section 9.2 sets out what private copies need.
+
+
+10. Derived copies and incorporation
+
+    10.1 Every copy, part and Modified Copy of the Software remains under
+         this license, and You may not offer it under other terms or add
+         to or remove from these terms. You keep whatever rights You have
+         in Your own original changes, but any copy that contains or is
+         derived from the Software may be used, Hosted and Distributed
+         only as this license allows. This license does not give the
+         Licensor ownership of Your changes; section 13 covers changes You
+         contribute.
+
+    10.2 You may not include any part of the Software, other than Plugin
+         API Materials, in any other product, project or service that is
+         Distributed or Hosted separately from the Software, without the
+         Licensor's written permission. Hosting a Modified Copy as
+         section 7 permits is not such an inclusion.
+
+    10.3 Sections 10.1 and 10.2 do not limit rights You have under the
+         licenses of Third-Party Components or under applicable law (see
+         sections 14 and 23).
+
+
+11. Name and branding
+
+    11.1 Unmodified copies may keep and show the name "Scene Margin" and
+         its original logo, icon and branding.
+
+    11.2 A Modified Copy used only by You and Your Household or
+         Organization may keep the original name, logo, icon and
+         branding. A public fork under section 5.3 may also keep them in
+         its files and test builds for development and testing, provided
+         its README says it is unofficial as section 5.3 requires and any
+         build or instance of it that others can see is clearly marked
+         unofficial. Otherwise, a Modified Copy that is Hosted for others
+         may use the name "Scene Margin" only to say truthfully that it is
+         based on Scene Margin, as section 7.3 requires.
+
+    11.3 Otherwise, this license grants no rights in the name "Scene
+         Margin", its logo or icon, or the Licensor's name. You may not
+         impersonate the Licensor or the Scene Margin project, suggest that
+         You or Your copy is affiliated with, sponsored by or endorsed by
+         them when it is not, or present a Modified Copy as the official
+         Software.
+
+
+12. Plugins
+
+    12.1 An Independent Plugin is not a Modified Copy. This license claims
+         no ownership of or rights in Independent Plugins, which may be
+         licensed, shared and sold on any terms their owners choose.
+
+    12.2 Plugin API Materials are licensed under the MIT License in
+         LICENSE-PLUGIN-API, so plugin authors may use, copy and
+         redistribute them freely. That license applies to those files
+         only.
+
+    12.3 The plugins included with the Software, and the plugin runtime,
+         are part of the Software and are protected by this license,
+         except an included plugin that is marked with its own license,
+         which is under that license instead.
+
+
+13. Contributions
+
+    13.1 A "Contribution" is code, documentation, assets or other material
+         You intentionally submit to the Licensor's repository for
+         inclusion in Scene Margin, such as a pull request or patch. Bug
+         reports, questions, screenshots, sample scripts and other
+         attachments are not Contributions unless You state they are
+         submitted for inclusion.
+
+    13.2 For each Contribution, You:
+           (a) grant the Licensor a perpetual, worldwide, non-exclusive,
+               royalty-free, irrevocable, transferable and sublicensable
+               license to use, copy, Modify, Distribute, Host, sublicense
+               and relicense it, under any terms, including commercial and
+               proprietary terms;
+           (b) grant the Licensor, and everyone who receives the Software
+               under this license, a perpetual, worldwide, non-exclusive,
+               royalty-free, irrevocable license under any patent claims
+               You own or control that Your Contribution, alone or combined
+               with the Software it was submitted to, necessarily
+               infringes, to make, use, sell, offer for sale, import and
+               otherwise exploit it as their licenses allow;
+           (c) confirm that You have the right to grant those licenses, and
+               that the Contribution is Your original work or is clearly
+               marked with its source and license; and
+           (d) keep any other rights You have in it.
+
+    13.3 Any part of a Contribution that belongs to someone else stays
+         under its owner's license, and the Licensor may relicense it only
+         as that license allows.
+
+
+14. Third-party components
+
+    Third-Party Components are licensed by their owners under their own
+    licenses, which are listed in THIRD_PARTY_NOTICES.txt but apply whether
+    or not they are listed there. For each such component, its own license
+    takes precedence over this one, and nothing in this license restricts
+    any right those licenses grant You.
+
+
+15. No circumvention
+
+    You may not use an arrangement that in substance does what sections 4,
+    5, 6, 7 or 10 forbid. Examples include charging for a "service", "setup",
+    "support" or "membership" that in practice sells access to or copies of
+    the Software; publishing patches or parts of a Modified Copy for others
+    to reassemble into one; or Distributing, through an agent, related
+    entity or third party, something You could not Distribute Yourself.
+    None of the following is circumvention: proposing changes to the
+    Licensor under sections 5.3 and 13; keeping a working fork under
+    section 5.3; independent services that section 7.6 allows and
+    section 7.7 does not forbid; or developing,
+    sharing or selling Independent Plugins.
+
+
+16. No AI training on the Software
+
+    You may not use the Software, or any part of it, to train, fine-tune or
+    evaluate any machine learning or artificial intelligence system, for
+    example as a benchmark, test set or measure of a system's performance,
+    or include it in a dataset for that purpose, without the Licensor's
+    written permission. Using an AI tool to test, evaluate or review the
+    Software itself is not evaluating that tool, and is covered by the
+    next paragraph. This does not restrict Plugin API Materials or
+    Third-Party Components, which are under their own licenses, or any use
+    the law permits despite this license (section 23).
+
+    Using AI tools to help You read, write, debug, test, review or document
+    the Software, or a Contribution to it, is allowed. When You do, You
+    must not knowingly let the tool or its provider use the Software to
+    train, fine-tune or evaluate any system, and You must turn off such use
+    where the tool lets You. Section 5.5 covers what a code host's own
+    terms allow it to do.
+
+
+17. Rights the Licensor keeps
+
+    The Licensor may, for any copy of the Software to which the Licensor
+    holds the necessary rights:
+      (a) license it to anyone under other terms, including commercial or
+          proprietary terms;
+      (b) grant exceptions to or waivers of this license in writing;
+      (c) release future versions under a different license.
+    No such action takes away rights already granted to You under this
+    license for copies You received under it.
+
+    Requests for commercial licenses, exceptions, waivers or other
+    permissions may be submitted by opening an issue in the official Scene
+    Margin GitHub repository (https://github.com/Silverfox0338/scene-margin),
+    or privately through the contact details on the Licensor's GitHub
+    profile (https://github.com/Silverfox0338).
+    Submitting a request does not grant permission. Permission must be
+    expressly granted in writing by the Licensor. Silence or failure to
+    respond does not constitute approval.
+
+
+18. Patents
+
+    The Licensor grants You a license under any patent claims the Licensor
+    owns or controls that the Software, as provided by the Licensor,
+    necessarily infringes, only to the extent needed to exercise the rights
+    this license grants. No other patent rights are granted, by
+    implication, estoppel or otherwise. This patent license ends for You if
+    You start a lawsuit or other proceeding claiming that the Software
+    infringes a patent. It does not end because of a counterclaim You make
+    in a proceeding someone else started against You.
+
+
+19. No obligation to support
+
+    The Licensor has no obligation to provide maintenance, updates,
+    security fixes, support, hosting, or continued availability of the
+    Software or of any repository, download or service. The Licensor may
+    stop any of these at any time.
+
+
+20. Others' work
+
+    The Licensor is not responsible for, and does not endorse, unofficial
+    Modified Copies, forks, Independent Plugins, or instances Hosted by
+    others, or for any harm they cause. Anyone who provides them is
+    responsible for them.
+
+
+21. Ending this license
+
+    21.1 If You breach this license, all Your rights under it end
+         automatically, and You must stop using, Modifying, Hosting and
+         Distributing the Software unless and until they are reinstated.
+         This does not affect Your rights in Independent Plugins, or under
+         the licenses of Plugin API Materials or Third-Party Components.
+
+    21.2 For Your first breach only, Your rights come back automatically
+         if You fully fix the breach within 30 days of first learning of
+         it. They do not come back automatically after any later breach.
+         During those 30 days You may do only what is needed to fix the
+         breach, such as correcting or removing copies, restoring notices,
+         marking a copy unofficial, telling the people You Hosted it for,
+         and letting them retrieve their User Content.
+
+    21.3 The Licensor may reinstate Your rights in writing at any time,
+         at the Licensor's discretion.
+
+    21.4 After Your rights end, You may run the Software only as needed to
+         retrieve and export User Content, Yours or that of the people You
+         Hosted it for or ran it for under section 8.5, or to take the
+         corrective actions section 21.2 permits, and for no other
+         purpose. You must let those people retrieve their User Content.
+
+    21.5 Ending this license does not affect people who received copies
+         from You in compliance with it.
+
+
+22. Survival
+
+    22.1 After this license ends for You, the following continue to apply:
+         definitions (1); ownership of User Content (3); duties to the
+         people You Hosted for (8); the bar on hiding credit and notices
+         (9.3); the status of derived copies (10.1); the bar on
+         impersonation (11.3); licenses You granted for Contributions (13);
+         third-party licenses (14); the bar on AI training (16); the
+         Licensor's rights (17); no support (19); others' work (20);
+         termination (21); this section (22); rights the law gives You
+         (23); no warranty (24); no liability (25); severability (26); and
+         license versions (27).
+
+    22.2 Survival gives You no continued permission to use, Modify, Host
+         or Distribute the Software, other than as sections 21.2 and 21.4
+         allow.
+
+
+23. Rights the law gives You
+
+    Nothing in this license limits any right You have under applicable law
+    that a license cannot restrict or exclude, such as fair use, fair
+    dealing, decompilation for interoperability, or consumer protection
+    rights. Where such a right exists, this license applies only as far as
+    the law allows.
+
+
+24. No warranty
+
+    TO THE FULLEST EXTENT PERMITTED BY APPLICABLE LAW, THE SOFTWARE IS
+    PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+    INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+    FOR A PARTICULAR PURPOSE, TITLE AND NONINFRINGEMENT. YOU ARE
+    RESPONSIBLE FOR KEEPING BACKUPS OF YOUR USER CONTENT.
+
+
+25. No liability
+
+    TO THE FULLEST EXTENT PERMITTED BY APPLICABLE LAW, IN NO EVENT SHALL
+    THE LICENSOR OR ANY CONTRIBUTOR BE LIABLE FOR ANY CLAIM, DAMAGES OR
+    OTHER LIABILITY, INCLUDING DIRECT, INDIRECT, INCIDENTAL, SPECIAL OR
+    CONSEQUENTIAL DAMAGES AND LOSS OF DATA, SCRIPTS OR PROFITS, WHETHER IN
+    AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+    CONNECTION WITH THE SOFTWARE, ITS MODIFIED COPIES, INDEPENDENT PLUGINS
+    OR INSTANCES HOSTED BY OTHERS, OR THE USE OF OR OTHER DEALINGS IN ANY OF
+    THEM, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGES.
+
+
+26. Severability
+
+    If any provision of this license is held unenforceable, it is to be
+    changed only as much as needed to make it enforceable, and the rest of
+    this license remains in full effect.
+
+
+27. License versions
+
+    Each copy of the Software is governed by the version of this license
+    that came with it. The Licensor may publish new versions, but You may
+    not apply a different version to a copy unless the Licensor expressly
+    says so for that copy.

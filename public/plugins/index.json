@@ -1,0 +1,20 @@
+[
+  {
+    "id": "fountain",
+    "file": "fountain.scenemargin-plugin.json",
+    "name": "Fountain",
+    "description": "Opens .fountain scripts from the library and exports the current tab as Fountain."
+  },
+  {
+    "id": "script-checker",
+    "file": "script-checker.scenemargin-plugin.json",
+    "name": "Script checker",
+    "description": "Underlines incomplete scene headings, character names that look misspelled, and characters without dialogue."
+  },
+  {
+    "id": "script-statistics",
+    "file": "script-statistics.scenemargin-plugin.json",
+    "name": "Script statistics",
+    "description": "Estimated running time in the status bar, with dialogue shares, scenes and locations in the Plugins panel."
+  }
+]

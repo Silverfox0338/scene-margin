@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 2,
+  "apiVersion": "1.0",
+  "id": "script-statistics",
+  "name": "Script statistics",
+  "author": "Scene Margin",
+  "version": "1.1.0",
+  "description": "Estimated running time in the status bar, with dialogue shares, scenes and locations in the Plugins panel.",
+  "permissions": [
+    "script.read"
+  ],
+  "contributes": {
+    "status": [
+      {
+        "id": "length",
+        "label": "Estimated running time"
+      }
+    ],
+    "panels": [
+      {
+        "id": "overview",
+        "title": "Overview",
+        "dynamic": true
+      },
+      {
+        "id": "characters",
+        "title": "Dialogue by character",
+        "dynamic": true
+      },
+      {
+        "id": "scenes",
+        "title": "Scenes",
+        "dynamic": true
+      }
+    ],
+    "settings": [
+      {
+        "type": "number",
+        "id": "pace",
+        "label": "Spoken words per minute, outside film and television",
+        "value": 150,
+        "min": 60,
+        "max": 300
+      }
+    ]
+  },
+  "code": "/** Such as “1,650 words”. The sandbox has no number formatting of its own. */\nconst showWords = words => `${String(words).replace(/\\B(?=(\\d{3})+$)/g, ',')} ${words === 1 ? 'word' : 'words'}`\n\nconst speakers = ['character', 'speaker']\nconst speech = ['dialogue', 'voiceover', 'line']\nconst headings = ['scene', 'segment', 'shot', 'section']\nconst count = text => (text.match(/\\S+/g) || []).length\nconst nameOf = text => text.replace(/\\s*\\([^)]*\\)\\s*/g, ' ').trim().toUpperCase()\n/** Every paragraph, with both speeches of dual dialogue in place of the pair. Each keeps the pair's index. */\nconst paragraphs = scene => scene.blocks().flatMap(block => block.dual ? block.dual.flat().map(item => ({ ...item, index: block.index })) : [block])\nconst textOf = block => block.table ? block.table.rows.flat().flatMap(cell => cell.blocks.map(item => item.text)).join(' ') : block.text\n\n// A screenplay page holds about 54 lines and plays for about a minute.\nconst columns = { dialogue: 35, parenthetical: 25, character: 38 }\nfunction minutes(scene, pace) {\n  const blocks = paragraphs(scene)\n  if (scene.format !== 'film' && scene.format !== 'tv') return blocks.reduce((sum, block) => sum + count(textOf(block)), 0) / pace\n  const lines = blocks.reduce((sum, block) => {\n    const width = columns[block.kind] || 60\n    const rows = textOf(block).split('\\n').reduce((total, line) => total + Math.max(1, Math.ceil(line.length / width)), 0)\n    return sum + rows + (block.kind === 'dialogue' || block.kind === 'parenthetical' ? 0 : 1)\n  }, 0)\n  return lines / 54\n}\n\nfunction roles(scene) {\n  const found = new Map()\n  let current\n  paragraphs(scene).forEach(block => {\n    if (speakers.includes(block.kind)) {\n      current = nameOf(block.text)\n      if (current && !found.has(current)) found.set(current, { words: 0, speeches: 0, block: block.index })\n      if (current) found.get(current).speeches++\n    } else if (block.kind === 'line') {\n      const match = block.text.match(/^([^:]{1,40}):\\s*(.*)$/s)\n      if (!match) return\n      const name = nameOf(match[1])\n      const role = found.get(name) || { words: 0, speeches: 0, block: block.index }\n      role.words += count(match[2])\n      role.speeches++\n      found.set(name, role)\n    } else if (speech.includes(block.kind)) {\n      if (current && found.has(current)) found.get(current).words += count(block.text)\n    } else if (block.kind !== 'parenthetical') current = undefined\n  })\n  return [...found].map(([name, role]) => ({ name, ...role })).sort((a, b) => b.words - a.words)\n}\n\nplugin.status('length', ({ scene, settings }) => {\n  const time = minutes(scene, settings.pace)\n  return time < 1 ? 'Under 1 min' : `About ${Math.round(time)} min`\n})\n\nplugin.panel('overview', ({ scene }) => {\n  const blocks = paragraphs(scene)\n  const total = blocks.reduce((sum, block) => sum + count(textOf(block)), 0)\n  const spoken = blocks.filter(block => speech.includes(block.kind)).reduce((sum, block) => sum + count(block.text), 0)\n  const places = new Set(blocks.filter(block => block.kind === 'scene' && block.text.trim())\n    .map(block => block.text.toUpperCase().replace(/^[^.\\s]*[.\\s]\\s*/, '').replace(/\\s+-\\s+[^-]*$/, '').trim()))\n  return [\n    { type: 'stat', label: 'Words', value: total },\n    { type: 'stat', label: 'Spoken', value: total ? `${Math.round(spoken / total * 100)}%` : '0%' },\n    { type: 'stat', label: 'Locations', value: places.size },\n  ]\n})\n\nplugin.panel('characters', ({ scene }) => {\n  const list = roles(scene)\n  const total = list.reduce((sum, role) => sum + role.words, 0)\n  if (!total) return [{ type: 'text', text: 'Shares appear once characters speak.' }]\n  return list.slice(0, 40).map(role => ({\n    type: 'bar', label: role.name, value: role.words, max: total,\n    detail: `${Math.round(role.words / total * 100)}% · ${showWords(role.words)}`,\n  }))\n})\n\nplugin.panel('scenes', ({ scene }) => {\n  const list = []\n  for (const block of paragraphs(scene)) {\n    if (headings.includes(block.kind) && block.text.trim()) list.push({ text: block.text, block: block.index, words: 0 })\n    else if (list.length) list[list.length - 1].words += count(textOf(block))\n  }\n  if (!list.length) return [{ type: 'text', text: 'Scenes appear once the script has headings.' }]\n  return [{ type: 'list', items: list.slice(0, 300).map(({ text, block, words }) => ({ text: text.slice(0, 300), block, detail: showWords(words) })) }]\n})\n"
+}

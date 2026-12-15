@@ -1,0 +1,142 @@
+<p align="center">
+  <img src="public/icon.svg" width="88" height="88" alt="Scene Margin icon">
+</p>
+
+<h1 align="center">Scene Margin</h1>
+
+<p align="center">
+  <strong>A screenwriting editor you host yourself.</strong><br>
+  Film · Television · Stage · Podcasts · Video · Games
+</p>
+
+<p align="center">
+  <a href="FEATURES.md">Features</a> ·
+  <a href="#run-it">Run it</a> ·
+  <a href="#self-hosting">Self-hosting</a> ·
+  <a href="#plugins">Plugins</a> ·
+  <a href="ROADMAP.md">Roadmap</a> ·
+  <a href="#license">License</a>
+</p>
+
+<p align="center">
+  <img alt="Version 1.0.0" src="https://img.shields.io/badge/version-1.0.0-1f6b52">
+  <img alt="Node 24 or later" src="https://img.shields.io/badge/node-%E2%89%A524-1f6b52">
+  <img alt="License: source-available" src="https://img.shields.io/badge/license-source--available-8fd3b4">
+</p>
+
+---
+
+Pick a project type and Scene Margin sets up a formatted draft, with real pages that print the way they look on screen. Scripts save in your browser first and then on your own server, so they follow you between devices. It's free for any writing, including paid work, and **your scripts are always yours**.
+
+- **Industry formatting.** 12-point Courier pages, (MORE) and (CONT'D), scene numbers like 12A, dual dialogue.
+- **Fast typing.** Enter and Tab move between elements, with autocomplete for characters and places.
+- **Final Draft, Fountain and Word.** Import and export Final Draft and Fountain, and import Word, with a warning before an export drops anything.
+- **Projects with tabs.** Nested tabs, side-by-side editing, comments, tables and images.
+- **Hard to lose work.** Version history, a 30-day trash, conflict copies and daily backups to other drives.
+- **Plugins.** Sandboxed, permission-based, and yours to write or sell.
+
+See **[FEATURES.md](FEATURES.md)** for the full list.
+
+## Run it
+
+You need Node 24 and npm.
+
+```sh
+npm ci
+npm run build
+SCENEMARGIN_SITE=dist npm start
+```
+
+In Windows PowerShell, run `$env:SCENEMARGIN_SITE = 'dist'; npm start` for the last step. Scripts are stored in `server/data/`.
+
+Open the site straight away and choose a passphrase. Whoever visits first sets it, so don't leave a new server reachable by others before you do. If you forget it, run `node server/server.mjs reset-passphrase` and choose a new one. Scripts aren't touched.
+
+**Or skip the build:** download `scene-margin-1.0.0.zip` from [Releases](https://github.com/Silverfox0338/scene-margin/releases), unzip it, and run `node server.mjs` in that folder. Scripts are stored in its `data` folder.
+
+For development, `npm run dev` starts Vite without script storage, so drafts stay in that browser.
+
+## Self-hosting
+
+### HTTPS
+
+Without HTTPS, anyone who can see the network traffic can read the passphrase and scripts. Either give the server a certificate:
+
+```sh
+node server/server.mjs --host 0.0.0.0 --port 8443 --tls-cert cert.pem --tls-key key.pem --redirect-port 8787
+```
+
+or put Caddy, nginx or another proxy in front and start the server with `--behind-proxy`:
+
+```sh
+node server/server.mjs --behind-proxy --allow-host scripts.example.com
+```
+
+- A renewed certificate is picked up within a minute, without a restart. `--redirect-port` is optional and sends plain HTTP visitors to HTTPS. On a home network, [mkcert](https://github.com/FiloSottile/mkcert) makes certificates your own devices trust.
+- With `--behind-proxy`, the proxy must pass on the `Host` header and set `X-Forwarded-Proto` (Caddy does both). Only use it when the server can be reached through the proxy alone.
+- To block DNS rebinding, the server only answers IP addresses, single-word names and names ending in `.local` or `.home.arpa`. Add other domains with `--allow-host`, once per name.
+
+### Backups
+
+Every day the server snapshots all scripts to `data/snapshots/` and keeps 14. To also copy them to another drive, such as a USB drive or NAS share, add `--backup-dir` once per folder:
+
+```sh
+node server/server.mjs --backup-dir /mnt/usb/scenemargin --backup-keep 30
+```
+
+- Copies are checked after writing, and a drive that was away catches up when it returns.
+- The server never creates a missing backup folder, so an unmounted drive can't fill the system disk. It logs the problem and retries hourly.
+- To restore, stop the server and put a copy in place of `data/scripts.db`.
+
+### Settings as environment variables
+
+| Option | Variable |
+|---|---|
+| `--tls-cert`, `--tls-key` | `SCENEMARGIN_TLS_CERT`, `SCENEMARGIN_TLS_KEY` |
+| `--redirect-port` | `SCENEMARGIN_REDIRECT_PORT` |
+| `--behind-proxy` | `SCENEMARGIN_BEHIND_PROXY=1` |
+| `--allow-host` | `SCENEMARGIN_ALLOWED_HOSTS` (comma-separated) |
+| `--backup-dir` | `SCENEMARGIN_BACKUP_DIR` (comma-separated) |
+| `--backup-keep` | `SCENEMARGIN_BACKUP_KEEP` |
+
+## Plugins
+
+Plugins add commands, panels, checks, importers, exporters, templates, themes and autocomplete words. They run in a sandbox with no network access and stay in the browser that installed them. Script statistics, Script checker and Fountain come included.
+
+To write one, start with the [author guide](public/plugin-guide.txt) and the [API types](public/plugin-api.d.ts). The plugins in `plugins/` are working examples. To pack a folder with `plugin.json` and `main.js` into one importable file:
+
+```sh
+npm run pack-plugin -- path/to/folder path/to/output
+```
+
+After changing an included plugin, run `npm run pack-plugin -- --included`.
+
+The plugin API files are MIT licensed. A plugin that uses only the API, runs in the sandbox and contains no other Scene Margin code is an independent plugin. Scene Margin claims no rights in it, and its owner can license or sell it however they like. See [LICENSE-PLUGIN-API](LICENSE-PLUGIN-API) and [CONTRIBUTING.md](CONTRIBUTING.md#plugins).
+
+## Build and test
+
+```sh
+npm run build
+npx playwright install chromium
+npm test
+npm run test:server
+```
+
+Set `SCENEMARGIN_TEST_CHANNEL=msedge` to test with an installed Edge instead of downloading Chromium.
+
+## License
+
+Copyright © 2026 Silverfox0338. Scene Margin is source-available under the [Scene Margin License](LICENSE). This summary isn't the license. Read the license itself before relying on it.
+
+- **Use it for your work.** Run it at home, at work, at school or on your own server, including for paid writing. Scene Margin claims no rights in what you write. Nobody may charge anyone, even within their own household or organization, for access to Scene Margin itself.
+- **Change it for yourself.** You can modify it for yourself, your household or your organization, or to host it as described below. You can't hand modified copies to anyone else.
+- **Forks.** A public fork can hold your changes or send them back. It must say at the top of its README that it's modified and unofficial, and it can't be released as its own project. It can keep the Scene Margin name and icon for testing if anything others see is marked unofficial.
+- **Share it unchanged, for free.** Share only complete copies, not individual files. Keep the license files and the credit, and don't charge for it.
+- **Host it for others for free.** No fees, ads, sponsorships or selling of data. A modified hosted copy must say it's unofficial. Hosts are responsible for their own instance, its security and the data it holds.
+- **Scripts on hosted sites stay their writers'.** This also applies to companies and schools running it for their staff or students. Hosts can't sell or monetize anyone's scripts. They can publish, share or train AI on a writer's scripts only with that writer's separate, freely given permission, which can't be a condition of using the site.
+- **Paid plugins and services are fine.** Hosted sites can offer optional paid plugins, including better alternatives to built-in features, but can't remove or charge for any feature Scene Margin already has. You can charge for support, installation, administration, training and private customizations for an organization. You can't charge for Scene Margin itself, its downloads or updates, or access to it, and paid support can't be a condition of using it.
+- **AI.** Scene Margin's code may not be used to train AI or to test or benchmark it. Using AI tools to help write, debug, review or document it is fine, with any training setting turned off.
+- **Keep the credit.** Copies and hosted sites must show "Scene Margin by Silverfox0338", or "Based on Scene Margin by Silverfox0338" for a modified copy, and link to the license files. The About screen covers unmodified copies, and a modified copy must change its credit to the "Based on" form.
+- **Permissions.** For a commercial license or an exception, open an issue on this repository, or ask privately through the contact details on [Silverfox0338's GitHub profile](https://github.com/Silverfox0338). Only a written yes counts.
+- **No warranty or support.** Keep your own backups.
+
+Scene Margin includes fonts and libraries by others under their own licenses, listed in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt). Builds include all three license files, and the app links to them from **About Scene Margin**. **Before you contribute:** sending a pull request gives Silverfox0338 the right to relicense your contribution under any terms, including commercial and proprietary ones, plus a patent license. See [CONTRIBUTING.md](CONTRIBUTING.md) and section 13 of the license.

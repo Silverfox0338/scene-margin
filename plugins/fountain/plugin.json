@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 2,
+  "apiVersion": "1.0",
+  "id": "fountain",
+  "name": "Fountain",
+  "author": "Scene Margin",
+  "version": "1.2.0",
+  "description": "Opens .fountain scripts from the library and exports the current tab as Fountain.",
+  "permissions": ["script.read", "project.read"],
+  "contributes": {
+    "importers": [{ "id": "open", "label": "Fountain", "extensions": ["fountain", "spmd"] }],
+    "exporters": [{ "id": "save", "label": "Fountain", "extension": "fountain" }]
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 2,
+  "apiVersion": "1.0",
+  "id": "script-checker",
+  "name": "Script checker",
+  "author": "Scene Margin",
+  "version": "1.0.0",
+  "description": "Underlines incomplete scene headings, character names that look misspelled, and characters without dialogue.",
+  "permissions": ["script.read", "script.edit"],
+  "contributes": {
+    "checks": [
+      { "id": "headings", "label": "Scene headings" },
+      { "id": "names", "label": "Character names" },
+      { "id": "silent", "label": "Missing dialogue" }
+    ],
+    "commands": [
+      { "id": "tidy-names", "label": "Tidy character names", "menu": "edit" }
+    ],
+    "settings": [
+      { "type": "checkbox", "id": "times", "label": "Expect a time of day in scene headings", "value": true }
+    ]
+  }
+}

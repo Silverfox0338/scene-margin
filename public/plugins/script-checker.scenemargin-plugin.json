@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 2,
+  "apiVersion": "1.0",
+  "id": "script-checker",
+  "name": "Script checker",
+  "author": "Scene Margin",
+  "version": "1.0.0",
+  "description": "Underlines incomplete scene headings, character names that look misspelled, and characters without dialogue.",
+  "permissions": [
+    "script.read",
+    "script.edit"
+  ],
+  "contributes": {
+    "checks": [
+      {
+        "id": "headings",
+        "label": "Scene headings"
+      },
+      {
+        "id": "names",
+        "label": "Character names"
+      },
+      {
+        "id": "silent",
+        "label": "Missing dialogue"
+      }
+    ],
+    "commands": [
+      {
+        "id": "tidy-names",
+        "label": "Tidy character names",
+        "menu": "edit"
+      }
+    ],
+    "settings": [
+      {
+        "type": "checkbox",
+        "id": "times",
+        "label": "Expect a time of day in scene headings",
+        "value": true
+      }
+    ]
+  },
+  "code": "const isCue = block => block.kind === 'character' || block.kind === 'speaker'\n/** The name without extensions such as (V.O.), and where it ends in the text. */\nfunction cue(text) {\n  const match = text.match(/^(\\s*)(.*?)\\s*(\\([^)]*\\)\\s*)*$/s)\n  return { from: match[1].length, to: match[1].length + match[2].length, name: match[2].toUpperCase() }\n}\n\n/** Whether two names differ by one letter added, dropped, changed or swapped. */\nfunction close(a, b) {\n  if (a === b || Math.abs(a.length - b.length) > 1 || Math.min(a.length, b.length) < 4) return false\n  // GUARD 1 and GUARD 2 are different people.\n  if (a.replace(/\\d+/g, '') === b.replace(/\\d+/g, '')) return false\n  let start = 0\n  while (start < a.length && a[start] === b[start]) start++\n  let end = 0\n  while (end < Math.min(a.length, b.length) - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++\n  const left = a.slice(start, a.length - end)\n  const right = b.slice(start, b.length - end)\n  return (left.length <= 1 && right.length <= 1) || (left.length === 2 && left === right[1] + right[0])\n}\n\nplugin.check('headings', ({ scene, settings }) => {\n  if (scene.format !== 'film' && scene.format !== 'tv') return []\n  return scene.blocks().flatMap(block => {\n    const text = block.text.trimEnd()\n    if (block.kind !== 'scene' || !text.trim()) return []\n    const bare = text.match(/^(INT|EXT|EST|INT\\/EXT|I\\/E)\\s/i)\n    if (bare) return [{ block: block.index, from: 0, to: bare[1].length, message: `“${bare[1].toUpperCase()}” needs a period.`, fix: `${bare[1]}.` }]\n    if (!/^(INT|EXT|EST|I\\/E)\\b/i.test(text)) return [{ block: block.index, message: 'This heading doesn’t say INT. or EXT.' }]\n    if (settings.times && !/\\s[-–—]\\s*\\S/.test(text)) return [{ block: block.index, message: 'This heading has no time of day.' }]\n    return []\n  })\n})\n\nplugin.check('names', ({ scene }) => {\n  const cues = scene.blocks().filter(isCue).map(block => ({ ...cue(block.text), block: block.index })).filter(item => item.name)\n  const uses = new Map()\n  for (const { name } of cues) uses.set(name, (uses.get(name) || 0) + 1)\n  return cues.flatMap(({ name, from, to, block }) => {\n    const better = [...uses].filter(([other, times]) => times > uses.get(name) && close(name, other)).sort((a, b) => b[1] - a[1])[0]\n    return better ? [{ block, from, to, message: `“${name}” may be “${better[0]}”.`, fix: better[0] }] : []\n  }).slice(0, 200)\n})\n\nplugin.check('silent', ({ scene }) => scene.blocks().flatMap((block, index, blocks) => {\n  if (!isCue(block) || !block.text.trim()) return []\n  let next = index + 1\n  while (blocks[next] && blocks[next].kind === 'parenthetical') next++\n  // The line being written isn't finished yet.\n  if (scene.current >= index && scene.current <= next) return []\n  const answer = blocks[next]\n  return answer && answer.kind === 'dialogue' && answer.text.trim() ? [] : [{ block: index, message: `${cue(block.text).name} has no dialogue here.` }]\n}).slice(0, 200))\n\nplugin.command('tidy-names', ({ scene }) => {\n  let changed = 0\n  for (const block of scene.blocks()) {\n    if (!isCue(block)) continue\n    const tidy = block.text.trim().replace(/\\s+/g, ' ').replace(/\\s*\\(\\s*/g, ' (').replace(/\\s*\\)/g, ')').toUpperCase()\n    if (tidy === block.text) continue\n    scene.setText(block.index, tidy)\n    changed++\n  }\n  scene.message(changed ? `Tidied ${changed} ${changed === 1 ? 'name' : 'names'}.` : 'Every character name is already tidy.')\n})\n"
+}

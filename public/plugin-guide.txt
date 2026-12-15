@@ -1,0 +1,406 @@
+Scene Margin plugin author guide
+
+A plugin is one JSON file ending in .scenemargin-plugin.json. It can add
+commands, panels, checks, importers, exporters, templates, themes and more.
+Its code runs in a sandbox with no network, browser or page access.
+
+This guide covers schema 2. Schema 1 packages still work. See the last section.
+
+
+Start
+
+Make a folder with two files.
+
+plugin.json
+
+  {
+    "schemaVersion": 2,
+    "apiVersion": "1.0",
+    "id": "tidy-cues",
+    "name": "Tidy cues",
+    "author": "Your name",
+    "version": "1.0.0",
+    "description": "Puts character names in capitals.",
+    "permissions": ["script.read", "script.edit"],
+    "contributes": {
+      "commands": [
+        { "id": "tidy", "label": "Tidy names", "menu": "edit", "shortcut": "Mod+Shift+K" }
+      ]
+    }
+  }
+
+main.js
+
+  plugin.command('tidy', ({ scene }) => {
+    for (const block of scene.blocks()) {
+      if (block.kind === 'character') scene.setText(block.index, block.text.toUpperCase())
+    }
+    scene.message('Names tidied.')
+  })
+
+Pack the folder into one file, from a copy of the Scene Margin repository.
+
+  npm run pack-plugin -- path/to/tidy-cues path/to/output
+
+Then choose Plugins, Import plugin, and review it. Importing a package with
+the same ID replaces the old one and keeps its stored values and settings.
+
+You can also write the package by hand. Put the code in a top-level "code"
+string.
+
+plugin-api.d.ts, next to this guide, describes the whole API for editors. Put
+this line at the top of main.js to use it.
+
+  /// <reference path="./plugin-api.d.ts" />
+
+The included plugins in the repository's plugins folder are working examples.
+
+
+Manifest
+
+Required: schemaVersion, id, name, author, version, description, contributes.
+Set apiVersion to the plugin API you wrote for. See Plugin API versions.
+IDs start with a lowercase letter and hold lowercase letters, numbers and
+hyphens. They must be unique within each list.
+
+
+Permissions
+
+Writers approve these when they install the plugin, and can turn each one off
+later. Ask only for what you use. A call without its permission stops the run
+with a message.
+
+  script.read     Text, formatting, comments and selection of the current tab
+  project.read    Every tab, the script title, page setup and title page
+  script.edit     Change the current tab
+  comments.write  Add comments to the current tab
+  project.write   Add and rename tabs, change page setup and the title page
+
+Storage, settings, messages, themes, templates, snippets and suggestions need
+no permission. Plugins can't delete tabs or scripts, reach the network, or see
+picture data.
+
+
+Contributions
+
+commands      { id, label, menu?, shortcut?, formats?, selection? }
+              menu is edit, insert, format or plugins (the default).
+              shortcut is Mod+Shift and one capital letter or number. Mod is
+              Command on a Mac and Ctrl elsewhere. These letters are taken:
+              B C H I J N P Q R S T U V W Z. If two plugins want the same
+              shortcut, the first one installed keeps it.
+              formats limits the command to some script formats.
+              selection: true makes it available only with text selected.
+
+panels        { id, title, widgets } for a fixed panel, or
+              { id, title, dynamic: true } for one your code draws.
+              Panels appear in Writing tools, Plugins.
+
+checks        { id, label }. Underlines text and lists each problem.
+              Needs script.read.
+
+status        { id, label }. Short text in the status bar.
+
+exporters     { id, label, extension }. Needs script.read. Extensions: txt md
+              csv tsv json xml fountain yaml yml srt vtt opml ink twee tex
+
+importers     { id, label, extensions }. Any text file except docx, fdx and
+              json, which Scene Margin opens itself.
+
+suggestions   { for, words }. for is character, location, time or transition.
+              Words come after the names already in the script.
+
+themes        { id, name, accent, canvas, paper?, ink?, dark? }
+              Six-digit hex colors. paper and ink go together and need a
+              contrast of at least 7 to 1. dark holds its own accent, canvas,
+              paper and ink. Writers can keep the page white.
+
+templates     { id, name, description, format, kinds, blocks, page?,
+              titlePage?, sceneNumbers?, tabs? }
+              tabs is a list of { name, blocks } added after the script.
+
+snippets      { label, blocks }. Shown in the Insert menu and the panel when
+              the script uses every kind in it.
+
+settings      A list of fields (see Panels). Writers fill them in from the
+              Plugins dialog.
+
+events        "open" and "change". See Live features.
+
+Formats are film, tv, stage, podcast, video, game and freeform.
+
+Kinds are scene, act, action, character, dialogue, parenthetical, transition,
+direction, segment, speaker, audio, shot, voiceover, screen, choice, outcome,
+title, section and line. Any script can also use bullet, numbered, checklist
+and table. Scripts with character and dialogue can also use dual, two
+speeches side by side.
+
+
+Code
+
+Register one function for each contribution that needs one.
+
+  plugin.command(id, fn)    Runs when chosen
+  plugin.panel(id, fn)      Returns a list of widgets
+  plugin.check(id, fn)      Returns a list of problems
+  plugin.status(id, fn)     Returns text
+  plugin.exporter(id, fn)   Returns the file's text
+  plugin.importer(id, fn)   Returns a script
+  plugin.on(event, fn)      Runs on "open" or "change"
+
+Functions must be synchronous. Each run starts fresh, so variables don't last
+from one run to the next. Use storage for that.
+
+Each function receives one object.
+
+  scene      The script. Not filled in for importers.
+  fields     Values from the plugin's panels, by field ID
+  settings   Values from the Plugins dialog, by field ID
+  storage    Values you keep
+  file       { name, text }, for importers only
+
+
+Reading
+
+With script.read
+
+  scene.blocks()      Every block in the tab
+  scene.block(index)  One block
+  scene.selection     { text, from, to }. from and to are { block, offset }
+  scene.current       Index of the block holding the cursor
+  scene.comments      { body, quote, createdAt, resolved }
+
+With project.read
+
+  scene.title, scene.tab, scene.tabs, scene.page, scene.titlePage,
+  scene.sceneNumbers
+
+Always available
+
+  scene.format, scene.kinds (the elements this script uses), scene.kindNames
+
+A block has index, kind and text, and may have spans (formatting by position),
+alignment and other paragraph formatting. Images have alt. Tables have table.
+Dual dialogue has dual: two lists of blocks, the left speech and the right.
+Scene headings may have sceneNumber, a number the writer fixed such as 12A,
+and have sceneLabel, the number the page shows, when scene numbers are on.
+Set sceneNumber on a new scene heading to fix its number; sceneLabel is
+read-only.
+
+
+Changing
+
+With script.edit
+
+  scene.setText(index, text)
+  scene.replaceText(index, from, to, text)
+  scene.replaceSelection(text)
+  scene.insert(blocks, at)          Without at, inserts after the cursor's block
+  scene.replaceBlocks(at, count, blocks)
+  scene.removeBlocks(at, count)     Without count, removes one
+  scene.setKind(index, kind)
+  scene.style(index, { from, to, marks, paragraph })
+
+With comments.write
+
+  scene.comment(index, text, from, to)
+
+With project.write
+
+  scene.addTab(name, blocks)
+  scene.renameTab(id, name)
+  scene.setPage(changes)
+  scene.setTitlePage(changes)
+  scene.setSceneNumbers(true)
+
+With no permission
+
+  scene.message(text)
+
+Only commands can change anything. How changes work:
+
+  - Changes are made together after your function returns. Reading again in the
+    same run gives the original text.
+  - Every index and position refers to the script as it was when the run began,
+    even after an insert or removal.
+  - If any change is invalid, none are made.
+  - If the writer types while the command runs, nothing is changed.
+  - One Undo reverses every change to the script's text. Undo doesn't cover
+    new comments, tabs, page setup or the title page.
+  - setText replaces only the part that differs, so formatting and comments on
+    the rest stay.
+  - Tables, images and dual dialogue can only be replaced or removed whole.
+    Plugins can't add images.
+
+Use scene.kinds to choose a kind the script has.
+
+
+Storage
+
+  storage.get(key, fallback)
+  storage.set(key, value)
+  storage.remove(key)
+  storage.keys()
+
+Use storage.script for the same functions with values kept for each script.
+Values must be JSON. Each plugin can keep 100 KB in this browser, including its
+settings. Removing the plugin deletes them.
+
+
+Panels
+
+  { "type": "heading", "text": "Dialogue" }
+  { "type": "text", "text": "Plain text" }
+  { "type": "stat", "label": "Scenes", "value": 12 }
+  { "type": "bar", "label": "MARA", "value": 40, "max": 100, "detail": "40%" }
+  { "type": "list", "items": [{ "text": "INT. KITCHEN", "detail": "p. 1", "block": 0 }] }
+  { "type": "table", "columns": ["Name", "Lines"], "rows": [["MARA", 12]] }
+  { "type": "button", "command": "tidy", "label": "Tidy names" }
+
+A list item with block takes the writer to that block.
+A stat with a number as its value is shown with thousands separators. The
+sandbox has no Intl, so toLocaleString doesn't add them.
+
+Fields work in panels and in settings.
+
+  { "type": "input", "id": "beat", "label": "Beat", "placeholder": "", "value": "" }
+  { "type": "textarea", "id": "notes", "label": "Notes" }
+  { "type": "number", "id": "pages", "label": "Pages", "value": 90, "min": 1, "max": 400 }
+  { "type": "select", "id": "by", "label": "Sort by", "options": ["Lines", "Words"] }
+  { "type": "checkbox", "id": "all", "label": "Every tab", "value": false }
+
+A dynamic panel is drawn again after the script or one of its fields changes.
+A field that hasn't been drawn yet is missing from fields, so give it a
+fallback.
+
+
+Checks
+
+Return a list of problems.
+
+  { block: 4, from: 0, to: 5, message: 'Check this name.', fix: 'MARA' }
+
+Without from and to, the whole block is underlined. fix is optional. It
+replaces the underlined text when the writer chooses it, and needs script.edit.
+
+
+Live features
+
+Dynamic panels, checks, status and events run when a tab opens and shortly
+after the writer stops typing. They can read and use storage, but can't change
+the script. After three failures in a row they pause until the writer chooses
+Resume. Keep them quick: a long script has thousands of blocks.
+
+
+Importers
+
+Return an object with either blocks or tabs.
+
+  {
+    name: 'Harbor Lights',
+    format: 'film',
+    blocks: [{ kind: 'scene', text: 'INT. KITCHEN - DAY' }],
+    titlePage: { title: 'Harbor Lights', author: 'A. Writer' },
+    sceneNumbers: false
+  }
+
+Only blocks or tabs is required. Use tabs: [{ name, blocks }] for several tabs.
+The file name becomes the title if name is missing.
+
+
+Limits
+
+  Package         1 MB, with up to 500,000 characters of code
+  Each run        1 second and 64 MB of memory
+  Each response   8 million characters
+  Imported files  5 MB
+  Check results   200 for each check
+  Panels          200 widgets, with 300 items in a list or table
+
+
+Plugin API versions
+
+This copy of Scene Margin offers plugin API 1.0.
+
+apiVersion in plugin.json names the API a plugin needs, as major.minor. A
+package without it counts as 1.0.
+
+  Minor versions (1.0, 1.1, 1.2) only add things. A plugin written for 1.0
+  runs on every later 1.x. A plugin that needs 1.2 can't be installed where
+  only 1.1 is offered. The writer is asked to update Scene Margin.
+
+  A major version (2.0) may change or remove things. When one arrives, the
+  same release still runs plugins for the previous major version.
+
+The API covers everything in this guide and plugin-api.d.ts: the manifest,
+permissions, contributions, the plugin and scene functions, storage,
+settings, widgets and the limits. Limits can grow in a minor version, but
+they won't shrink.
+
+plugin.apiVersion holds the version the app offers. To use something from
+a later minor version, ask for that version in apiVersion. If the feature is
+only nice to have, keep the lower version and check before you use it.
+
+  const [, minor] = plugin.apiVersion.split('.').map(Number)
+  if (minor >= 1) { /* use the newer feature */ }
+
+If someone opens Scene Margin in a copy that can't run a plugin they already
+installed, the plugin stays installed and switched off, with the reason
+shown in the Plugins dialog.
+
+Changes
+
+  1.0  The first version.
+
+
+Finding problems
+
+console.log and errors appear in the plugin's Log in the Plugins dialog until
+the page closes. Errors show the line in main.js.
+
+
+Licensing your plugin
+
+A plugin that only uses this plugin API, runs in the sandbox and contains no
+Scene Margin code other than the MIT-licensed materials below is an
+independent plugin under section 12 of the Scene Margin License. Scene Margin
+claims no rights in it, and its owner can license, share and sell it on any
+terms. A paid plugin offered on a hosted Scene Margin must be optional. It
+may improve on built-in features, but a host may not remove or charge for any
+feature Scene Margin already has.
+
+This guide, its code examples, plugin-api.d.ts and the examples folder are
+MIT licensed (see LICENSE-PLUGIN-API), so you can copy them into your plugin
+freely.
+
+The plugins included with Scene Margin, and its plugin runtime, are not MIT
+licensed. Don't copy their code into a plugin you share. Use them only to see
+how things work.
+
+Don't name your plugin in a way that suggests the Scene Margin project made or
+endorses it unless it did.
+
+
+Schema 1
+
+Packages with schemaVersion 1 keep working as they did. They have no
+apiVersion and don't take part in plugin API versions. They can contribute
+theme (accent and canvas), templates, snippets, commands and panels with text,
+input and button widgets. They take no permissions. The writer allows each use
+of the selection and previews each edit.
+
+The code is one function named run. It receives command, fields, kinds and, if
+allowed, selection. It returns a message, an edit, or both.
+
+  function run({ command, fields, kinds, selection }) {
+    if (command === 'uppercase') {
+      return { edit: { type: 'replaceSelection', text: selection.toUpperCase() } };
+    }
+    return {
+      message: 'Insert a story beat.',
+      edit: { type: 'insertBlocks', blocks: [{ kind: kinds[0], text: fields.beat }] }
+    };
+  }
+
+Schema 1 packages are limited to 300 KB. The Writer's Toolkit example uses this
+schema.

@@ -1,0 +1,98 @@
+{
+  "schemaVersion": 1,
+  "id": "writers-toolkit",
+  "name": "Writer’s Toolkit",
+  "author": "Scene Margin",
+  "version": "1.0.0",
+  "description": "A teal workspace theme, a short-film template, a dialogue cue, and two editing commands.",
+  "contributes": {
+    "theme": {
+      "accent": "#196456",
+      "canvas": "#edf2ec"
+    },
+    "templates": [
+      {
+        "id": "short-film",
+        "name": "Short film",
+        "description": "A compact outline for a three-scene short.",
+        "format": "film",
+        "kinds": [
+          "scene",
+          "action",
+          "character",
+          "dialogue",
+          "parenthetical",
+          "transition"
+        ],
+        "blocks": [
+          {
+            "kind": "scene",
+            "text": "INT. LOCATION - DAY"
+          },
+          {
+            "kind": "action",
+            "text": ""
+          },
+          {
+            "kind": "scene",
+            "text": "EXT. LOCATION - DAY"
+          },
+          {
+            "kind": "action",
+            "text": ""
+          },
+          {
+            "kind": "scene",
+            "text": "INT. LOCATION - NIGHT"
+          }
+        ]
+      }
+    ],
+    "snippets": [
+      {
+        "label": "Insert dialogue cue",
+        "blocks": [
+          {
+            "kind": "character",
+            "text": "CHARACTER"
+          },
+          {
+            "kind": "dialogue",
+            "text": ""
+          }
+        ]
+      }
+    ],
+    "commands": [
+      {
+        "id": "uppercase",
+        "label": "Uppercase selection",
+        "selection": true
+      },
+      {
+        "id": "insert-beat",
+        "label": "Insert story beat"
+      }
+    ],
+    "panels": [
+      {
+        "id": "beat-builder",
+        "title": "Beat builder",
+        "widgets": [
+          {
+            "type": "input",
+            "id": "beat",
+            "label": "Story beat",
+            "placeholder": "What changes in this moment?"
+          },
+          {
+            "type": "button",
+            "command": "insert-beat",
+            "label": "Preview beat"
+          }
+        ]
+      }
+    ]
+  },
+  "code": "function run({ command, fields, selection, kinds }) {\n  if (command === 'uppercase') {\n    return { message: 'Convert the selected text to uppercase.', edit: { type: 'replaceSelection', text: selection.toUpperCase() } };\n  }\n  const text = (fields.beat || '').trim();\n  if (!text) return { message: 'Enter a story beat in the Beat builder first.' };\n  const kind = ['action', 'direction', 'dialogue'].find(type => kinds.includes(type)) || kinds[0];\n  return { edit: { type: 'insertBlocks', blocks: [{ kind, text }] } };\n}"
+}

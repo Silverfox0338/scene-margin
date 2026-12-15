@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server:
+    name: Build and server tests (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Check third-party notices are current
+        run: |
+          npm run notices
+          git diff --exit-code THIRD_PARTY_NOTICES.txt
+      - run: npm run test:server
+
+  browser:
+    # The browser tests are written and verified against Edge on Windows. Several still fail on
+    # Linux, where fonts, spellcheck and text layout differ, so they run here until that's fixed.
+    name: Browser tests (Windows, Edge)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      SCENEMARGIN_TEST_CHANNEL: msedge
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - name: Keep the test report when something fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: test-results/
+          retention-days: 7

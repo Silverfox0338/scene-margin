@@ -1,0 +1,57 @@
+{
+  "name": "scenemargin",
+  "private": true,
+  "version": "1.0.0",
+  "description": "A screenwriting editor for film, television, stage, podcasts, video and games that you host yourself.",
+  "license": "LicenseRef-Scene-Margin-1.0",
+  "author": "Silverfox0338",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Silverfox0338/scene-margin.git"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 127.0.0.1",
+    "start": "node server/server.mjs",
+    "test": "playwright test",
+    "test:server": "node --test server/server.test.mjs server/https.test.mjs server/backup.test.mjs",
+    "pack-plugin": "node scripts/pack-plugin.mjs",
+    "notices": "node scripts/notices.mjs",
+    "package": "node scripts/package-release.mjs"
+  },
+  "dependencies": {
+    "@fontsource/courier-prime": "^5.3.1",
+    "@jitl/quickjs-wasmfile-release-sync": "^0.32.0",
+    "@tiptap/core": "^3.35.2",
+    "@tiptap/extension-bold": "^3.35.2",
+    "@tiptap/extension-document": "^3.35.2",
+    "@tiptap/extension-hard-break": "^3.35.2",
+    "@tiptap/extension-highlight": "^3.35.2",
+    "@tiptap/extension-italic": "^3.35.2",
+    "@tiptap/extension-strike": "^3.35.2",
+    "@tiptap/extension-text": "^3.35.2",
+    "@tiptap/extension-underline": "^3.35.2",
+    "@tiptap/extensions": "^3.35.2",
+    "@tiptap/pm": "^3.35.2",
+    "@tiptap/react": "^3.35.2",
+    "fflate": "^0.8.4",
+    "lucide-react": "^1.91.0",
+    "quickjs-emscripten-core": "^0.32.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
+  }
+}

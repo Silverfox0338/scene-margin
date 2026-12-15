@@ -1,0 +1,113 @@
+import { useState } from 'react'
+import { ArrowDown, ArrowUp, Columns2, Copy, FileText, FolderInput, MoreHorizontal, Pencil, Plus, Trash2, X } from 'lucide-react'
+import { Confirm, Dialog } from './dialogs'
+import { changeTabOrder, createTab, moveTargets, orderedTabs, tabDepthLimit, tabLimit } from './documentTabs'
+import { currentOutline } from './editor'
+import { newId, outlineKinds, type DocumentTab, type Draft } from './model'
+import { EditorMenu } from './EditorMenu'
+import { sceneLabels } from './sceneNumbers'
+
+type DialogAction = { type: 'rename' | 'move' | 'delete'; tab: DocumentTab }
+
+export function DocumentSidebar({ draft, tab, beside, index = 0, onSelect, onOpenBeside, onChange, onJump, onClose }: {
+  draft: Draft; tab: DocumentTab; beside?: DocumentTab; index?: number; onSelect: (id: string) => void; onOpenBeside: (id: string) => void;
+  onChange: (tabs: DocumentTab[]) => void; onJump: (index: number) => void; onClose: () => void;
+}) {
+  const [dialog, setDialog] = useState<DialogAction>()
+  const [value, setValue] = useState('')
+  const { tabs } = draft
+  const hierarchy = orderedTabs(tabs)
+  const atLimit = tabs.length >= tabLimit
+  const outline = tab.blocks.flatMap((block, index) => outlineKinds.includes(block.kind) && block.text.trim() ? [{ ...block, index }] : [])
+  const active = currentOutline(tab.blocks, index)
+  // With scene numbers on, scenes show the number the page shows and other headings none.
+  const labels = draft.sceneNumbers ? sceneLabels(tab.blocks) : undefined
+  const closeDialog = () => setDialog(undefined)
+
+  function add(parentId: string | null) {
+    const next = createTab(tabs, draft.template, parentId)
+    onChange([...tabs, next])
+    onSelect(next.id)
+  }
+
+  function duplicate(item: DocumentTab) {
+    const next = { ...item, id: newId(), name: `${item.name.slice(0, 93)} (copy)` }
+    onChange(tabs.flatMap(tab => tab.id === item.id ? [tab, next] : [tab]))
+    onSelect(next.id)
+  }
+
+  function remove(item: DocumentTab) {
+    const removed = new Set([item.id, ...orderedTabs(tabs, item.id).map(child => child.tab.id)])
+    const remaining = tabs.filter(tab => !removed.has(tab.id))
+    if (!remaining.length) return
+    onChange(remaining)
+    if (removed.has(tab.id)) onSelect(orderedTabs(remaining)[0].tab.id)
+    closeDialog()
+  }
+
+  function show(type: DialogAction['type'], tab: DocumentTab) {
+    setValue(type === 'rename' ? tab.name : tab.parentId ?? '')
+    setDialog({ type, tab })
+  }
+
+  return <aside className="outline-panel" aria-label="Script outline">
+    <div className="panel-heading"><h2>Tabs</h2><div className="panel-actions">
+      <button className="icon-button" aria-label="Add tab" title="Add tab" disabled={atLimit} onClick={() => add(null)}><Plus size={18} /></button>
+      <button className="icon-button drawer-close" aria-label="Close tabs and outline" onClick={onClose}><X size={17} /></button>
+    </div></div>
+    <nav className="document-tabs" aria-label="Document tabs"><ol>{hierarchy.map(({ tab: item, depth }) => {
+      const siblings = tabs.filter(tab => tab.parentId === item.parentId)
+      const siblingIndex = siblings.findIndex(tab => tab.id === item.id)
+      const canDelete = orderedTabs(tabs, item.id).length + 1 < tabs.length
+      const targets = moveTargets(tabs, item)
+      const selected = item.id === tab.id
+      const parent = tabs.find(parent => parent.id === item.parentId)
+      return <li key={item.id} className={`tab-row ${selected ? 'selected' : item.id === beside?.id ? 'beside' : ''}`} style={{ paddingInlineStart: (depth - 1) * 13 }}>
+        <button className="tab-select" aria-current={selected ? 'true' : undefined} aria-description={parent ? `Subtab of ${parent.name}` : undefined} title={item.name} onClick={() => onSelect(item.id)}><FileText size={15} /><span>{item.name}</span></button>
+        <EditorMenu label={`Options for ${item.name}`} extraClass="tab-options" icon={<MoreHorizontal size={17} />} iconOnly items={[
+          { label: 'Open side by side', icon: <Columns2 size={15} />, disabled: selected || item.id === beside?.id, run: () => onOpenBeside(item.id) },
+          { label: 'Rename tab', icon: <Pencil size={15} />, run: () => show('rename', item) },
+          { label: 'Add subtab', icon: <Plus size={15} />, disabled: atLimit || depth >= tabDepthLimit, run: () => add(item.id) },
+          { label: 'Duplicate tab', icon: <Copy size={15} />, disabled: atLimit, run: () => duplicate(item) },
+          { label: 'Move up', icon: <ArrowUp size={15} />, disabled: siblingIndex === 0, run: () => onChange(changeTabOrder(tabs, item, -1)) },
+          { label: 'Move down', icon: <ArrowDown size={15} />, disabled: siblingIndex === siblings.length - 1, run: () => onChange(changeTabOrder(tabs, item, 1)) },
+          { label: 'Move to…', icon: <FolderInput size={15} />, disabled: !item.parentId && !targets.length, run: () => show('move', item) },
+          { label: 'Delete tab', icon: <Trash2 size={15} />, disabled: !canDelete, run: () => show('delete', item) },
+        ]} />
+      </li>
+    })}</ol></nav>
+    <section className="outline" aria-label="Script headings">
+      <h3>Outline</h3>
+      {outline.length ? <ol>{outline.map((item, order) => <li key={item.index}><button className={item.index === active ? 'active' : ''} aria-current={item.index === active ? 'location' : undefined} onClick={() => onJump(item.index)} title={item.text}>
+        <span className="outline-order">{labels ? labels.get(item.index) ?? '' : order + 1}</span><span>{item.text}</span>
+      </button></li>)}</ol> : <p className="outline-empty">Script headings appear here.</p>}
+    </section>
+
+    {dialog?.type === 'rename' && <Dialog title="Rename tab" onClose={closeDialog}>
+      <form onSubmit={event => {
+        event.preventDefault()
+        if (!value.trim()) return
+        onChange(tabs.map(item => item.id === dialog.tab.id ? { ...item, name: value.trim() } : item))
+        closeDialog()
+      }}>
+        <label className="form-label">Tab name<input autoFocus value={value} maxLength={100} onChange={event => setValue(event.target.value)} /></label>
+        <div className="dialog-actions"><button type="button" className="button quiet" onClick={closeDialog}>Cancel</button><button className="button primary" disabled={!value.trim()}>Save name</button></div>
+      </form>
+    </Dialog>}
+    {dialog?.type === 'move' && <Dialog title="Move tab" onClose={closeDialog}>
+      <form onSubmit={event => {
+        event.preventDefault()
+        onChange([...tabs.filter(item => item.id !== dialog.tab.id), { ...dialog.tab, parentId: value || null }])
+        closeDialog()
+      }}>
+        <label className="form-label">Destination<select autoFocus value={value} onChange={event => setValue(event.target.value)}><option value="">Top level</option>
+          {moveTargets(tabs, dialog.tab).map(({ tab, depth }) => <option key={tab.id} value={tab.id}>{'↳ '.repeat(depth - 1)}{tab.name}</option>)}
+        </select></label>
+        <div className="dialog-actions"><button type="button" className="button quiet" onClick={closeDialog}>Cancel</button><button className="button primary" disabled={value === (dialog.tab.parentId ?? '')}>Move tab</button></div>
+      </form>
+    </Dialog>}
+    {dialog?.type === 'delete' && <Confirm title="Delete tab?" text={tabs.some(item => item.parentId === dialog.tab.id)
+      ? `“${dialog.tab.name}” and all its subtabs will be deleted.` : `“${dialog.tab.name}” will be deleted from this project.`}
+      action="Delete tab" onClose={closeDialog} onConfirm={async () => remove(dialog.tab)} />}
+  </aside>
+}

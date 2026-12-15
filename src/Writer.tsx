@@ -1,0 +1,490 @@
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { flushSync } from 'react-dom'
+import { useEditorState } from '@tiptap/react'
+import { History, Info, AlignCenter, AlignJustify, AlignLeft, AlignRight, ArrowDownToLine, ArrowDownRight, AudioLines, Bold, Braces, Captions, Check, ChevronDown, CircleAlert, Clapperboard, Columns2, Command as CommandIcon, FilePenLine, FileText, Film, FolderOpen, Hash, Highlighter, ImagePlus, Italic, Keyboard, ListChecks, Maximize, MessageSquare, Minimize, PanelLeft, PanelRight, Plus, Printer, Puzzle, Redo2, Ruler, Search, Strikethrough, Table, Underline, Undo2, UserRound, X } from 'lucide-react'
+import type { ExtraWords } from './autocomplete'
+import { Dialog, FormatIcon } from './dialogs'
+import { checkFinalDraft, checkPlainText, type ExportLoss } from './exportCheck'
+import { editorBlocks, hasFixedScenes, insertBlocks, jumpTo, setAlignment, setKind, setSceneNumbers } from './editor'
+import { SceneNumberDialog } from './SceneNumberDialog'
+import { AboutDialog } from './About'
+import { sceneLabels } from './sceneNumbers'
+import { DocumentSidebar } from './DocumentSidebar'
+import { PagePanel } from './PageSetup'
+import { formatPage, isScreenplay } from './page'
+import { PrintPages, useNarrow } from './PageView'
+import { PaneDivider, ScriptPane, type PaneReport } from './ScriptPane'
+import { HistoryPanel } from './ServerPanels'
+import { useServer } from './sync'
+import { exportFinalDraft, tabsInOrder } from './finalDraft'
+import { plainText } from './tableModel'
+import { insertTable } from './tables'
+import { dualState, insertDual, toggleDual } from './dual'
+import type { SaveStatus, SplitView } from './workspace'
+import { createTab, orderedTabs, tabLimit } from './documentTabs'
+import { EditorMenu, type MenuAction } from './EditorMenu'
+import { EditorToolbar, zoomOptions } from './EditorToolbar'
+import { CommentsPanel } from './CommentsPanel'
+import { FindBar } from './FindBar'
+import { clearFormatting, removeCommentAnchor, revealComment } from './editorActions'
+import { alignments, blockNames, textFormats, type Block, type DocumentTab, type Draft, type ScriptComment } from './model'
+import { PluginDialogs, PluginToolsPanel, snippetsFor } from './PluginTools'
+import { shortcutOwners, showShortcut, suits, type CommandMenu, type Installed } from './plugins'
+import { usePlugins, type PluginHost } from './usePlugins'
+import { backup, download, fileName } from './storage'
+import { setAppearance, themeLabels, themes, useAppearance } from './appearance'
+import './editor.css'
+import './pages.css'
+
+const elementIcons = {
+  scene: Clapperboard, act: FileText, action: AlignLeft, character: UserRound, dialogue: MessageSquare,
+  parenthetical: Braces, transition: ArrowDownRight, direction: AlignLeft, segment: FileText,
+  speaker: UserRound, audio: AudioLines, shot: Film, voiceover: AudioLines, screen: Captions,
+  choice: Braces, outcome: ArrowDownRight,
+  title: FileText, section: Clapperboard, line: MessageSquare, bullet: AlignLeft, numbered: AlignLeft, checklist: ListChecks, image: ImagePlus, table: Table, dual: Columns2,
+}
+
+const formatControls = {
+  bold: { label: 'Bold', key: 'B', icon: Bold },
+  italic: { label: 'Italic', key: 'I', icon: Italic },
+  underline: { label: 'Underline', key: 'U', icon: Underline },
+  strike: { label: 'Strikethrough', key: null, icon: Strikethrough },
+  highlight: { label: 'Highlight', key: null, icon: Highlighter },
+}
+
+const alignmentControls = {
+  left: { label: 'Align left', icon: AlignLeft },
+  center: { label: 'Center align', icon: AlignCenter },
+  right: { label: 'Align right', icon: AlignRight },
+  justify: { label: 'Justify', icon: AlignJustify },
+}
+
+type Nav = { onNew: () => void; onProjects: () => void; onPlugins: () => void; onSignIn: () => void }
+type PanelView = 'elements' | 'page' | 'comments' | 'history' | 'plugins'
+const panelViews: Record<PanelView, string> = { elements: 'Elements', page: 'Page', comments: 'Comments', history: 'History', plugins: 'Plugins' }
+const isNarrow = () => window.matchMedia('(max-width: 880px)').matches
+
+function DocumentTitle({ name, onRename }: { name: string; onRename: (name: string) => void }) {
+  const [value, setValue] = useState<string>()
+  const button = useRef<HTMLButtonElement>(null)
+  function finish(commit: boolean, restoreFocus = false) {
+    const next = value?.trim()
+    if (commit && next && next !== name) onRename(next)
+    setValue(undefined)
+    if (restoreFocus) requestAnimationFrame(() => button.current?.focus())
+  }
+  return <h1 className="document-title">
+    {value === undefined ? <button ref={button} className="title-button" title="Rename script" onClick={() => setValue(name)}>{name}</button>
+      : <input autoFocus aria-label="Script title" value={value} maxLength={100} onFocus={event => event.target.select()}
+        onChange={event => setValue(event.target.value)} onBlur={() => finish(true)} onKeyDown={event => {
+          if (event.key === 'Enter' || event.key === 'Escape') { event.stopPropagation(); finish(event.key === 'Enter', true) }
+        }} />}
+  </h1>
+}
+
+export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRename, onTabs, onSelectTab, onComments, onProject, ...nav }: Nav & {
+  draft: Draft; tab: DocumentTab; split?: SplitView; status: SaveStatus; plugins: Installed[]; host: PluginHost;
+  onEdit: (tabId: string, blocks: Block[]) => void; onRename: (name: string) => void;
+  onProject: (changes: Partial<Draft>) => void;
+  onTabs: (tabs: DocumentTab[]) => void; onSelectTab: (id: string, split?: SplitView) => void;
+  onComments: (tabId: string, comments: ScriptComment[], blocks?: Block[]) => void;
+}) {
+  const server = useServer()
+  // `tab` is always the one being written in. A pane keeps its side, and so its editor, when the other one closes.
+  const active = split?.active ?? 0
+  const other = draft.tabs.find(item => item.id === split?.other && item.id !== tab.id)
+  const panes = [{ slot: active, tab }, ...(other ? [{ slot: (active ? 0 : 1) as 0 | 1, tab: other }] : [])].sort((a, b) => a.slot - b.slot)
+  const [reports, setReports] = useState<Partial<Record<0 | 1, PaneReport>>>({})
+  const report = useCallback((slot: 0 | 1, next?: PaneReport) => setReports(current => ({ ...current, [slot]: next })), [])
+  const [share, setShare] = useState(.5)
+  const editor = reports[active]?.editor ?? null
+  const pageStarts = reports[active]?.starts ?? []
+  const editorState = useEditorState({ editor, selector: ({ editor }) => editor && ({
+    index: editor.state.selection.$from.index(0), position: editor.state.selection.from, kind: editor.state.selection.$from.parent.attrs.kind,
+    heading: editor.state.selection.$from.depth === 1 && !!editor.state.selection.$from.parent.textContent.trim(),
+    fixedScenes: hasFixedScenes(editor.state.doc), dual: dualState(editor),
+    undo: editor.can().undo(), redo: editor.can().redo(),
+  }) })
+  const [focus, setFocus] = useState(false)
+  const [about, setAbout] = useState(false)
+  const [outlineOpen, setOutlineOpen] = useState(() => draft.tabs.length > 1 && !isNarrow())
+  const [panelOpen, setPanelOpen] = useState(false)
+  const [view, setView] = useState<PanelView>('elements')
+  const tabList = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    // Scrolls only the tab strip, so opening a panel never moves the script.
+    const list = tabList.current
+    const selected = list?.querySelector<HTMLElement>('.selected')
+    if (!list || !selected) return
+    const { left, right } = selected.getBoundingClientRect()
+    const bounds = list.getBoundingClientRect()
+    // Rounded outwards, since scrolling moves by whole pixels.
+    if (left < bounds.left) list.scrollLeft -= Math.ceil(bounds.left - left)
+    else if (right > bounds.right) list.scrollLeft += Math.ceil(right - bounds.right)
+  }, [view, panelOpen])
+  const drawer = panelOpen ? 'tools' : outlineOpen ? 'outline' : undefined
+  const appearance = useAppearance()
+  const [printing, setPrinting] = useState<'tab' | 'all'>()
+  // Zero means fit the page to the window, up to full size.
+  const [zoom, setZoom] = useState(0)
+  const [writerNotice, setWriterNotice] = useState('')
+  const [pendingExport, setPendingExport] = useState<{ format: string; losses: ExportLoss[]; run: () => void }>()
+  const [sceneDialog, setSceneDialog] = useState<{ index: number; heading: string; label: string; fixed: boolean; others: string[] }>()
+  const [searchMode, setSearchMode] = useState<'find' | 'replace'>()
+  const searchField = useRef<HTMLInputElement>(null)
+  const { kinds, format } = draft.template
+  /** Scripts with character names and dialogue can put two speeches side by side. */
+  const speaks = kinds.includes('character') && kinds.includes('dialogue')
+  const comments = tab.comments ?? []
+  const imageSize = draft.tabs.reduce((total, item) => total + item.blocks.reduce((size, block) => size + (block.image?.src.length ?? 0), 0), 0)
+  const kind = editorState?.kind ?? kinds[0]
+  const wordCount = tab.blocks.reduce((sum, block) => sum + (plainText(block).match(/\S+/gu)?.length ?? 0), 0)
+  const isMac = /Mac/.test(navigator.platform)
+  const modifier = isMac ? '⌘' : 'Ctrl'
+
+  const narrow = useNarrow()
+  const page = useMemo(() => draft.page ?? formatPage(format), [draft.page, format])
+  const sceneNumbers = !!draft.sceneNumbers
+  const layoutOptions = useMemo(() => ({ page, format, sceneNumbers }), [page, format, sceneNumbers])
+  const paged = (appearance.view ?? (narrow ? 'continuous' : 'pages')) === 'pages'
+  const stacked = useNarrow(880)
+  const tools = usePlugins({ draft, tab, editor, page, plugins, host, visible: panelOpen && view === 'plugins', onTabs, onComments, onProject })
+  const words = useMemo(() => {
+    const lists: ExtraWords = {}
+    for (const plugin of plugins) for (const list of plugin.enabled ? plugin.suggestions : []) (lists[list.for] ??= []).push(...list.words)
+    return lists
+  }, [plugins])
+  const pageCount = pageStarts.length + 1
+  const currentPage = 1 + pageStarts.filter(start => start <= (editorState?.position ?? 0)).length
+
+  useEffect(() => {
+    // Covers the browser's own print command as well as the menu.
+    const before = () => flushSync(() => setPrinting(current => current ?? 'tab'))
+    const after = () => setPrinting(undefined)
+    window.addEventListener('beforeprint', before)
+    window.addEventListener('afterprint', after)
+    return () => {
+      window.removeEventListener('beforeprint', before)
+      window.removeEventListener('afterprint', after)
+    }
+  }, [])
+
+  function openSearch(mode: 'find' | 'replace') {
+    setSearchMode(mode)
+    searchField.current?.focus()
+    searchField.current?.select()
+  }
+
+  function closeSearch() {
+    setSearchMode(undefined)
+    editor?.commands.focus(undefined, { scrollIntoView: false })
+  }
+
+  useEffect(() => {
+    function shortcut(event: KeyboardEvent) {
+      if (event.defaultPrevented || document.querySelector('dialog[open]')) return
+      if (event.key === 'Escape') {
+        if (searchMode) closeSearch()
+        else if (drawer && isNarrow()) closeDrawers()
+        else if (focus) setFocus(false)
+        return
+      }
+      const control = isMac ? event.metaKey : event.ctrlKey
+      if (!control || event.shiftKey) return
+      const key = event.key.toLowerCase()
+      if (key === 'f' && !event.altKey) {
+        event.preventDefault()
+        openSearch('find')
+      } else if (isMac ? event.altKey && event.code === 'KeyF' : key === 'h' && !event.altKey) {
+        event.preventDefault()
+        openSearch('replace')
+      }
+    }
+    window.addEventListener('keydown', shortcut)
+    return () => window.removeEventListener('keydown', shortcut)
+  }, [drawer, focus, searchMode, editor, isMac])
+
+  useEffect(() => {
+    if (!drawer) return
+    const sidebar = document.querySelector<HTMLElement>(drawer === 'outline' ? '.outline-panel' : '.tools-panel')
+    const closeButton = sidebar?.querySelector<HTMLButtonElement>('.drawer-close')
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
+    const media = window.matchMedia('(max-width: 880px)')
+    if (media.matches) closeButton?.focus()
+    const resize = () => { if (media.matches) closeButton?.focus() }
+    function keepFocus(event: KeyboardEvent) {
+      if (event.key !== 'Tab' || !media.matches || !sidebar || document.querySelector('dialog[open]')) return
+      const items = Array.from(sidebar.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), a[href]')).filter(item => item.getClientRects().length)
+      if (!items.length) return
+      const position = items.indexOf(document.activeElement as HTMLElement)
+      if (position < 0 || (event.shiftKey ? position === 0 : position === items.length - 1)) {
+        event.preventDefault()
+        items[event.shiftKey ? items.length - 1 : 0].focus()
+      }
+    }
+    media.addEventListener('change', resize)
+    window.addEventListener('keydown', keepFocus)
+    return () => {
+      media.removeEventListener('change', resize)
+      window.removeEventListener('keydown', keepFocus)
+      if (!document.querySelector('dialog[open]') && (sidebar?.contains(document.activeElement) || document.activeElement === document.body)) opener?.focus()
+    }
+  }, [drawer])
+
+  function closeDrawers() { setOutlineOpen(false); setPanelOpen(false) }
+  function closeOnPhone() { if (isNarrow()) closeDrawers() }
+  function toggleOutline() {
+    if (isNarrow()) setPanelOpen(false)
+    setOutlineOpen(!outlineOpen)
+  }
+  function togglePanel(next?: PanelView) {
+    if (isNarrow()) setOutlineOpen(false)
+    setPanelOpen(!panelOpen || (!!next && next !== view))
+    if (next) setView(next)
+  }
+  function openPanel(next: PanelView) {
+    if (isNarrow()) setOutlineOpen(false)
+    setView(next)
+    setPanelOpen(true)
+  }
+  function show(action: () => void) { closeOnPhone(); action() }
+  function selectTab(id: string, next?: SplitView) {
+    closeOnPhone()
+    if (id === tab.id) return
+    setSearchMode(undefined)
+    // A tab that is already open on the other side is gone to rather than opened twice.
+    onSelectTab(id, next ?? (id === other?.id ? { active: active ? 0 : 1, other: tab.id } : undefined))
+  }
+  function goToTab(id: string) {
+    const target = id === other?.id ? reports[active ? 0 : 1]?.editor : undefined
+    selectTab(id)
+    target?.commands.focus(undefined, { scrollIntoView: false })
+  }
+  function openBeside(id: string) { selectTab(id, { active: active ? 0 : 1, other: tab.id }) }
+  function closePane(slot: 0 | 1) {
+    if (!other) return
+    const remaining = reports[slot ? 0 : 1]?.editor
+    if (slot === active) selectTab(other.id, { active: active ? 0 : 1 })
+    else onSelectTab(tab.id, { active })
+    remaining?.commands.focus(undefined, { scrollIntoView: false })
+  }
+  function toggleSplit() {
+    if (other) { closePane(active ? 0 : 1); return }
+    const order = orderedTabs(draft.tabs).map(item => item.tab)
+    let next = order[(order.findIndex(item => item.id === tab.id) + 1) % order.length]
+    if (next.id === tab.id) {
+      next = createTab(draft.tabs, draft.template, null)
+      onTabs([...draft.tabs, next])
+    }
+    openBeside(next.id)
+  }
+  function addTab() {
+    const next = createTab(draft.tabs, draft.template, null)
+    onTabs([...draft.tabs, next])
+    selectTab(next.id)
+    if (!isNarrow()) setOutlineOpen(true)
+  }
+  /** Exports straight away when nothing is lost; otherwise says what will be, and waits. */
+  function checked(format: string, losses: ExportLoss[], run: () => void) {
+    if (losses.length) setPendingExport({ format, losses, run })
+    else run()
+  }
+  function exportText(all = false) {
+    checked('Plain text', checkPlainText(draft, all ? tabsInOrder(draft) : [tab]), () => writeText(all))
+  }
+  function writeText(all: boolean) {
+    const text = (blocks: Block[]) => blocks.map(plainText).join('\n\n')
+    const sections = all ? orderedTabs(draft.tabs).map(({ tab }) => `${tab.name}\n\n${text(tab.blocks)}`) : [text(tab.blocks)]
+    download(`${fileName(draft)}.txt`, `${draft.name}\n\n${sections.join('\n\n\n')}\n`, 'text/plain;charset=utf-8')
+  }
+  function exportScript(all = false) {
+    const tabs = all ? tabsInOrder(draft) : [tab]
+    checked('Final Draft', checkFinalDraft(draft, tabs), () => download(`${fileName(draft)}.fdx`, exportFinalDraft(draft, tabs), 'application/xml;charset=utf-8'))
+  }
+  function printDocument(all = false) {
+    flushSync(() => setPrinting(all ? 'all' : 'tab'))
+    try { window.print() } finally { setPrinting(undefined) }
+  }
+  function openSceneNumber() {
+    if (!editor) return
+    const index = editor.state.selection.$from.index(0)
+    const blocks = editorBlocks(editor)
+    const labels = sceneLabels(blocks)
+    const label = labels.get(index)
+    if (label === undefined) return
+    labels.delete(index)
+    setSceneDialog({ index, heading: blocks[index].text, label, fixed: !!blocks[index].sceneNumber, others: [...labels.values()] })
+  }
+  function keepSceneNumbers() {
+    if (editor) setSceneNumbers(editor, sceneLabels(editorBlocks(editor)))
+  }
+  function toggleFocus() { setFocus(!focus); closeDrawers(); editor?.commands.focus() }
+  function jump(block: number) {
+    closeOnPhone()
+    if (editor && block < editor.state.doc.childCount) jumpTo(editor, block)
+  }
+  const shortcuts = shortcutOwners(tools.enabled)
+  const commandItems = (menu: CommandMenu): MenuAction[] => tools.enabled.flatMap(plugin => plugin.commands.filter(command => command.menu === menu).map(command => ({
+    label: command.label, icon: <CommandIcon size={16} />, disabled: tools.busy || !suits(command, format), run: () => tools.run(plugin, command),
+    shortcut: command.shortcut && shortcuts.get(command.shortcut)?.command === command ? showShortcut(command.shortcut, isMac) : undefined,
+  })))
+  /** Sets plugin items apart from the app's own. */
+  const apart = (items: MenuAction[]) => items.map((item, index) => index ? item : { ...item, separated: true })
+  const pluginCommands = commandItems('plugins')
+  const undo = () => editor?.chain().focus().undo().run()
+  const redo = () => editor?.chain().focus().redo().run()
+  return <div className={`app-shell ${focus ? 'focus-mode' : ''}`}>
+    <header className="topbar">
+      <button className="app-mark" title="Document library" aria-label="Document library" onClick={() => show(nav.onProjects)}><FilePenLine size={20} strokeWidth={1.7} /></button>
+      <div className="document-controls">
+        <DocumentTitle name={draft.name} onRename={onRename} />
+        {!focus && <nav className="document-menu" aria-label="Document menus">
+          <EditorMenu label="File" items={[
+            { label: 'New script', icon: <Plus size={16} />, run: () => show(nav.onNew) },
+            { label: 'Open projects', icon: <FolderOpen size={16} />, run: () => show(nav.onProjects) },
+            { label: 'Add document tab', icon: <Plus size={16} />, disabled: draft.tabs.length >= tabLimit, run: addTab },
+            { label: 'Page setup…', icon: <Ruler size={16} />, separated: true, run: () => openPanel('page') },
+            { label: 'Version history', icon: <History size={16} />, run: () => openPanel('history') },
+            { label: 'Print or save as PDF', icon: <Printer size={16} />, run: () => printDocument() },
+            { label: 'About Scene Margin', icon: <Info size={16} />, separated: true, run: () => setAbout(true) },
+          ]} />
+          <EditorMenu label="Edit" items={[
+            { label: 'Undo', icon: <Undo2 size={16} />, shortcut: isMac ? '⌘ Z' : 'Ctrl Z', disabled: !editorState?.undo, run: undo },
+            { label: 'Redo', icon: <Redo2 size={16} />, shortcut: isMac ? '⇧ ⌘ Z' : 'Ctrl Y', disabled: !editorState?.redo, run: redo },
+            { label: 'Select all', shortcut: isMac ? '⌘ A' : 'Ctrl A', run: () => { editor?.chain().focus().selectAll().run() } },
+            { label: 'Find…', icon: <Search size={16} />, shortcut: `${modifier} F`, run: () => openSearch('find') },
+            { label: 'Find and replace…', shortcut: isMac ? '⌥ ⌘ F' : 'Ctrl H', run: () => openSearch('replace') },
+            ...apart(commandItems('edit')),
+          ]} />
+          <EditorMenu label="Insert" items={[...kinds.map(item => {
+            const Icon = elementIcons[item]
+            return { label: blockNames[item], icon: <Icon size={16} />, run: () => { if (editor) insertBlocks(editor, [{ kind: item, text: '' }]) } }
+          }), { label: 'Table', icon: <Table size={16} />, separated: true, run: () => { if (editor) insertTable(editor, 3, 3) } },
+            ...(speaks ? [{ label: 'Dual dialogue', icon: <Columns2 size={16} />, run: () => { if (editor) insertDual(editor) } }] : []),
+            ...apart([...tools.enabled.filter(plugin => plugin.schemaVersion === 2).flatMap(plugin => snippetsFor(plugin, kinds).map(snippet => ({ label: snippet.label, icon: <Plus size={16} />, run: () => { if (editor) insertBlocks(editor, snippet.blocks) } }))),
+              ...commandItems('insert')])]} />
+          <EditorMenu label="Format" items={[
+            ...textFormats.map(format => {
+              const { label, key, icon: Icon } = formatControls[format]
+              return { label, shortcut: key ? `${modifier} ${key}` : undefined, icon: <Icon size={16} />, run: () => { editor?.chain().focus().toggleMark(format).run() } }
+            }),
+            ...alignments.map(alignment => {
+              const { label, icon: Icon } = alignmentControls[alignment]
+              return { label, icon: <Icon size={16} />, run: () => { if (editor) setAlignment(editor, alignment) } }
+            }),
+            { label: 'Restore script alignment', run: () => { if (editor) setAlignment(editor, null) } },
+            { label: 'Clear formatting', run: () => { if (editor) clearFormatting(editor) } },
+            ...(speaks ? [{ label: editorState?.dual === 'split' ? 'Undo dual dialogue' : 'Dual dialogue', icon: <Columns2 size={16} />, separated: true,
+              disabled: !editorState?.dual, run: () => { if (editor) toggleDual(editor) } }] : []),
+            ...(isScreenplay(format) ? [
+              { label: 'Scene number…', icon: <Hash size={16} />, separated: true, disabled: !sceneNumbers || editorState?.kind !== 'scene' || !editorState.heading, run: openSceneNumber },
+              { label: 'Keep current scene numbers', disabled: !sceneNumbers, run: keepSceneNumbers },
+              { label: 'Renumber scenes', disabled: !sceneNumbers || !editorState?.fixedScenes, run: () => { if (editor) setSceneNumbers(editor, null) } },
+            ] : []),
+            ...apart(commandItems('format')),
+          ]} />
+          <EditorMenu label="View" items={[
+            { label: outlineOpen ? 'Hide tabs and outline' : 'Show tabs and outline', icon: <PanelLeft size={16} />, run: toggleOutline },
+            { label: panelOpen ? 'Hide writing tools' : 'Show writing tools', icon: <PanelRight size={16} />, run: () => togglePanel() },
+            { label: 'Comments', icon: <MessageSquare size={16} />, run: () => togglePanel('comments') },
+            { label: 'Two tabs side by side', icon: <Columns2 size={16} />, checked: !!other, run: toggleSplit },
+            { label: 'Focus mode', icon: <Maximize size={16} />, run: toggleFocus },
+            { label: 'Pages', checked: paged, separated: true, run: () => setAppearance({ view: 'pages' }) },
+            { label: 'Continuous', checked: !paged, run: () => setAppearance({ view: 'continuous' }) },
+            { label: 'Rulers', checked: appearance.rulers, disabled: !paged || narrow, run: () => setAppearance({ rulers: !appearance.rulers }) },
+            ...themes.map((theme, index) => ({ label: themeLabels[theme], checked: appearance.theme === theme, separated: !index, run: () => setAppearance({ theme }) })),
+            { label: 'Keep page white', checked: appearance.whitePage, separated: true, run: () => setAppearance({ whitePage: !appearance.whitePage }) },
+          ]} />
+          {pluginCommands.length ? <EditorMenu label="Plugins" items={[...pluginCommands, { label: 'Manage plugins…', icon: <Puzzle size={16} />, separated: true, run: () => show(nav.onPlugins) }]} />
+            : <button className="menu-trigger" onClick={() => show(nav.onPlugins)}>Plugins</button>}
+        </nav>}
+      </div>
+      <div className="top-actions">
+        <span className={`save-indicator ${status.type}`} aria-live="polite" title={status.message}>{status.type === 'saved' ? <Check size={14} /> : status.type === 'error' || status.type === 'warning' ? <CircleAlert size={14} /> : <span className="saving-dot" />}<span>{status.type === 'error' ? 'Save failed' : status.message}</span></span>
+        {(server.mode === 'setup' || server.mode === 'signed-out') && <button className="button quiet compact sign-in-button" onClick={() => show(nav.onSignIn)}>{server.mode === 'setup' ? 'Set up sync' : 'Sign in'}</button>}
+        {focus && <button className="button quiet" onClick={toggleFocus}><Minimize size={16} /> Exit focus</button>}
+        <EditorMenu label="Export" icon={<ArrowDownToLine size={16} />} extraClass="export-control" items={[
+          { label: draft.tabs.length > 1 ? 'Plain text (current tab)' : 'Plain text', icon: <FileText size={16} />, run: () => exportText() },
+          { label: draft.tabs.length > 1 ? 'Final Draft (current tab)' : 'Final Draft (.fdx)', icon: <Clapperboard size={16} />, run: () => exportScript() },
+          { label: draft.tabs.length > 1 ? 'Print current tab' : 'Print or save as PDF', icon: <Printer size={16} />, run: () => printDocument() },
+          ...(draft.tabs.length > 1 ? [
+            { label: 'Plain text (all tabs)', icon: <FileText size={16} />, run: () => exportText(true) },
+            { label: 'Final Draft (all tabs)', icon: <Clapperboard size={16} />, run: () => exportScript(true) },
+            { label: 'Print all tabs', icon: <Printer size={16} />, run: () => printDocument(true) },
+          ] : []),
+          ...tools.enabled.flatMap(plugin => plugin.exporters.map(exporter => ({ label: `${exporter.label} (.${exporter.extension})`, icon: <Puzzle size={16} />, disabled: tools.busy, run: () => tools.exportWith(plugin, exporter) }))),
+          { label: 'Download backup', icon: <ArrowDownToLine size={16} />, run: () => backup(draft) },
+        ]} />
+      </div>
+    </header>
+    {editor && <EditorToolbar key={`${active}:${tab.id}`} split={!!other} onSplit={toggleSplit} editor={editor} kinds={kinds} hidden={focus} onZoom={setZoom}
+      outline={outlineOpen} tools={panelOpen} search={!!searchMode} onOutline={toggleOutline}
+      onTools={() => togglePanel()} onSearch={() => searchMode ? closeSearch() : openSearch('find')}
+      extraCommands={tools.enabled.flatMap(plugin => plugin.commands.filter(command => command.menu && suits(command, format)).map(command => ({ name: command.label, keywords: plugin.name, run: () => tools.run(plugin, command) })))}
+      onPrint={() => printDocument()} onComments={() => openPanel('comments')} imageSize={imageSize} commentCount={comments.length}
+      onAddComment={(comment, blocks) => { onComments(tab.id, [...comments, comment], blocks); openPanel('comments') }} />}
+    {searchMode && editor && <FindBar key={active} editor={editor} mode={searchMode} field={searchField} onMode={setSearchMode} onClose={closeSearch} />}
+    {drawer && <button className="drawer-backdrop" aria-label="Close sidebar" onClick={closeDrawers} />}
+    {outlineOpen && <DocumentSidebar draft={draft} tab={tab} beside={other} onOpenBeside={openBeside} index={editorState?.index} onChange={onTabs} onSelect={goToTab} onClose={() => setOutlineOpen(false)} onJump={index => {
+      closeOnPhone()
+      if (editor) jumpTo(editor, index)
+    }} />}
+    <main className={`workspace ${other ? 'split' : ''}`} aria-label="Writing workspace" style={{ '--first': `${share}fr`, '--second': `${1 - share}fr` } as CSSProperties}>
+      {panes.map(({ slot, tab: shown }, order) => <Fragment key={slot}>
+        {!!order && <PaneDivider share={share} stacked={stacked} onChange={setShare} />}
+        <ScriptPane draft={draft} tab={shown} slot={slot} active={slot === active} beside={other && (shown === tab ? other : tab)} options={layoutOptions} paged={paged}
+          rulers={paged && appearance.rulers && !narrow && !focus} narrow={narrow} zoom={zoom} words={words} onEdit={onEdit} onPage={next => onProject({ page: next })} onTitle={() => openPanel('page')}
+          onReport={report} onActivate={() => { if (other) selectTab(other.id) }} onChoose={goToTab} onClose={() => closePane(slot)}
+          notice={slot === active && <>
+            {status.type === 'error' && <p className="save-error" role="alert"><CircleAlert size={17} /> {status.message}</p>}
+            {writerNotice && <p className="save-error" role="status">{writerNotice}</p>}
+          </>} />
+      </Fragment>)}
+    </main>
+    {panelOpen && <aside className="tools-panel" aria-label={view === 'comments' ? 'Comments' : 'Writing tools'}>
+      <div className="panel-tabs"><div className="panel-tab-list" ref={tabList}>{(Object.keys(panelViews) as PanelView[]).map(item => <button key={item} className={view === item ? 'selected' : ''} aria-pressed={view === item} onClick={() => setView(item)}>{panelViews[item]}</button>)}</div>
+        <button className="icon-button drawer-close" aria-label="Close writing tools" onClick={() => setPanelOpen(false)}><X size={17} /></button></div>
+      {view === 'elements' ? <div className="tools-body">
+        <div className="element-list">{kinds.map((item, index) => {
+          const Icon = elementIcons[item]
+          return <button key={item} className={item === kind ? 'selected' : ''} aria-pressed={item === kind} onClick={() => {
+            closeOnPhone()
+            if (editor) setKind(editor, item)
+          }}><Icon size={17} /><span>{blockNames[item]}</span><kbd>Alt {index + 1}</kbd></button>
+        })}</div>
+        <div className="shortcut-card"><h3><Keyboard size={16} /> Keyboard shortcuts</h3><dl><div><dt>Next element</dt><dd><kbd>Enter</kbd></dd></div><div><dt>Change element</dt><dd><kbd>Tab</kbd></dd></div><div><dt>Line break</dt><dd><kbd>Shift</kbd> <kbd>Enter</kbd></dd></div><div><dt>Undo</dt><dd><kbd>{/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl'} Z</kbd></dd></div></dl></div>
+      </div> : view === 'page' ? <PagePanel draft={draft} page={page} onChange={onProject} /> : view === 'history' ? <HistoryPanel draft={draft} /> : view === 'comments' ? <CommentsPanel comments={comments}
+        onJump={id => {
+          closeOnPhone()
+          if (!editor || !revealComment(editor, id)) setWriterNotice('The quoted text is no longer in this tab.')
+          else setWriterNotice('')
+        }}
+        onResolve={id => onComments(tab.id, comments.map(comment => comment.id === id ? { ...comment, resolved: !comment.resolved } : comment))}
+        onRemove={id => { if (editor) onComments(tab.id, comments.filter(comment => comment.id !== id), removeCommentAnchor(editor, id)) }} />
+      : <PluginToolsPanel tools={tools} kinds={kinds} onManage={() => show(nav.onPlugins)} onJump={jump} onSnippet={snippet => { if (editor) { insertBlocks(editor, snippet.blocks); closeOnPhone() } }} />}
+    </aside>}
+    {about && <AboutDialog onClose={() => setAbout(false)} />}
+    {printing && editor && <PrintPages key={printing} editor={editor} draft={draft} tabId={tab.id} all={printing === 'all'} options={layoutOptions} />}
+    <footer className="statusbar">
+      <div className="document-status">{draft.tabs.length > 1 && !focus && <button className="status-tab" title={tab.name} onClick={toggleOutline}>{tab.name}</button>}<span>Page {Math.min(currentPage, pageCount)} of {pageCount}</span><span>{wordCount.toLocaleString()} {wordCount === 1 ? 'word' : 'words'}</span>
+        {!focus && tools.enabled.flatMap(plugin => plugin.status.map(item => ({ plugin, item, text: tools.live[plugin.id]?.status[item.id] }))).filter(({ text }) => text).map(({ plugin, item, text }) =>
+          <span key={`${plugin.id}/${item.id}`} className="plugin-status" title={`${item.label} (${plugin.name})`}>{text}</span>)}</div>
+      <div className="document-status"><span className="status-format"><FormatIcon format={format} size={13} />{draft.template.name}</span>
+        <label className="tool-select"><span className="sr-only">Zoom</span><select value={zoom} onChange={event => setZoom(Number(event.target.value))}>
+          <option value={0}>Fit</option>{zoomOptions.map(item => <option key={item} value={item}>{item}%</option>)}
+        </select><ChevronDown size={12} /></label></div>
+    </footer>
+    <PluginDialogs tools={tools} />
+    {pendingExport && <Dialog title={`Export to ${pendingExport.format}?`} description={`${pendingExport.format} has no place for some of this script:`} onClose={() => setPendingExport(undefined)}>
+      <ul className="export-losses">{pendingExport.losses.map(loss => <li key={loss.id}>{loss.text}</li>)}</ul>
+      <p className="panel-note">The script in Scene Margin stays as it is.</p>
+      <div className="dialog-actions"><button className="button quiet" autoFocus onClick={() => setPendingExport(undefined)}>Cancel</button>
+        <button className="button primary" onClick={() => { pendingExport.run(); setPendingExport(undefined) }}>Export anyway</button></div>
+    </Dialog>}
+    {sceneDialog && <SceneNumberDialog {...sceneDialog} onClose={() => setSceneDialog(undefined)} onSave={number => {
+      if (editor) setSceneNumbers(editor, new Map([[sceneDialog.index, number]]))
+      setSceneDialog(undefined)
+    }} />}
+    {tools.feedback && !(panelOpen && view === 'plugins') && <div className="notice" role={tools.feedback.error ? 'alert' : 'status'}>{tools.feedback.text}<button className="icon-button" aria-label="Dismiss notification" onClick={tools.dismiss}><X size={18} /></button></div>}
+  </div>
+}

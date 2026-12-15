@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 2,
+  "apiVersion": "1.0",
+  "id": "script-statistics",
+  "name": "Script statistics",
+  "author": "Scene Margin",
+  "version": "1.1.0",
+  "description": "Estimated running time in the status bar, with dialogue shares, scenes and locations in the Plugins panel.",
+  "permissions": ["script.read"],
+  "contributes": {
+    "status": [{ "id": "length", "label": "Estimated running time" }],
+    "panels": [
+      { "id": "overview", "title": "Overview", "dynamic": true },
+      { "id": "characters", "title": "Dialogue by character", "dynamic": true },
+      { "id": "scenes", "title": "Scenes", "dynamic": true }
+    ],
+    "settings": [
+      { "type": "number", "id": "pace", "label": "Spoken words per minute, outside film and television", "value": 150, "min": 60, "max": 300 }
+    ]
+  }
+}

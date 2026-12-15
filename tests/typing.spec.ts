@@ -1,0 +1,142 @@
+import { expect, test, type Page } from '@playwright/test'
+
+const script = (page: Page) => page.getByRole('textbox', { name: 'Script draft' })
+const suggestions = (page: Page) => page.getByRole('listbox', { name: 'Suggestions' })
+const type = (page: Page, text: string) => page.keyboard.type(text)
+const press = async (page: Page, ...keys: string[]) => { for (const key of keys) await page.keyboard.press(key) }
+
+/** Each line as "kind: text", without anything the page layout draws over it. */
+const lines = (page: Page) => script(page).evaluate(root => Array.from(root.querySelectorAll('.script-block'), block => {
+  const copy = block.cloneNode(true) as Element
+  copy.querySelectorAll('.page-gap, .continued-speaker').forEach(element => element.remove())
+  return `${block.getAttribute('data-script-block')}: ${copy.textContent}`
+}))
+
+async function create(page: Page, format: string) {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'New script' }).first().click()
+  await page.getByRole('dialog').getByRole('textbox').first().fill('Typing')
+  await page.getByRole('radio', { name: new RegExp(`^${format}`) }).check({ force: true })
+  await page.getByRole('button', { name: 'Create script' }).click()
+  await expect(script(page)).toBeVisible()
+  await script(page).locator('.script-block').first().click()
+  await press(page, 'Control+a', 'Delete')
+}
+
+test('writes a whole scene from the keyboard', async ({ page }) => {
+  await page.goto('/#/edit/first-script')
+  await expect(script(page)).toBeFocused()
+  await type(page, 'int. harbor - night')
+  await expect(script(page).locator('.script-block').first()).toHaveCSS('text-transform', 'uppercase')
+  await press(page, 'Escape', 'Enter')
+  expect(await lines(page)).toEqual(['scene: INT. HARBOR - NIGHT', 'action: '])
+  await type(page, 'Fog rolls in.')
+  await press(page, 'Enter', 'Tab')
+  await type(page, 'mara')
+  await press(page, 'Enter')
+  await type(page, '(')
+  await type(page, 'quietly)')
+  await press(page, 'Enter')
+  await type(page, 'Listen.')
+  await press(page, 'Enter', 'Enter')
+  expect(await lines(page)).toEqual(['scene: INT. HARBOR - NIGHT', 'action: Fog rolls in.', 'character: MARA', 'parenthetical: (quietly)', 'dialogue: Listen.', 'character: '])
+  await press(page, 'Enter')
+  await type(page, 'ext. pier')
+  expect((await lines(page)).at(-1)).toBe('scene: ext. pier')
+  await press(page, 'Escape', 'Enter')
+  expect((await lines(page)).slice(-2)).toEqual(['scene: EXT. PIER', 'action: '])
+})
+
+test('undoes automatic headings, capitals and brackets', async ({ page }) => {
+  await page.goto('/#/edit/first-script')
+  await expect(script(page)).toBeFocused()
+  await press(page, 'Tab')
+  await type(page, 'int.')
+  expect(await lines(page)).toEqual(['scene: int.'])
+  await press(page, 'Control+z')
+  expect(await lines(page)).toEqual(['action: int.'])
+  await type(page, ' joke')
+  expect(await lines(page)).toEqual(['action: int. joke'])
+  await press(page, 'Enter', 'Alt+5')
+  expect(await lines(page)).toEqual(['action: int. joke', 'parenthetical: ()'])
+  await press(page, 'Tab')
+  expect(await lines(page)).toEqual(['action: int. joke', 'transition: '])
+  await type(page, 'iris out')
+  // Undo groups edits made within half a second of each other.
+  await page.waitForTimeout(600)
+  await press(page, 'Enter')
+  expect((await lines(page))[1]).toBe('transition: IRIS OUT')
+  await press(page, 'Control+z')
+  expect(await lines(page)).toEqual(['action: int. joke', 'transition: iris out'])
+  await press(page, 'Control+y')
+  expect((await lines(page))[1]).toBe('transition: IRIS OUT')
+})
+
+test('leaves existing text alone when only moving through it', async ({ page }) => {
+  await page.goto('/')
+  const draft = { name: 'Old', template: { id: 'film', format: 'film', name: 'Film', description: 'Film', kinds: ['scene', 'action'], blocks: [] },
+    tabs: [{ id: 'main', name: 'Script', parentId: null, blocks: [{ kind: 'scene', text: 'int. attic - day' }, { kind: 'action', text: 'Dust.' }] }] }
+  await page.getByLabel('Backup file').setInputFiles({ name: 'old.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ version: 2, kind: 'scenemargin-backup', draft })) })
+  await script(page).locator('.script-block').first().click()
+  await press(page, 'ArrowDown', 'ArrowUp', 'ArrowDown')
+  expect(await lines(page)).toEqual(['scene: int. attic - day', 'action: Dust.'])
+})
+
+test('suggests names, places, times and transitions', async ({ page }) => {
+  await page.goto('/#/edit/first-script')
+  await expect(script(page)).toBeFocused()
+  await type(page, 'i')
+  await expect(suggestions(page).getByRole('option')).toHaveText(['INT.', 'INT./EXT.'])
+  await press(page, 'Enter')
+  await type(page, 'night market - d')
+  await expect(suggestions(page).getByRole('option')).toHaveText(['DAY', 'DAWN', 'DUSK'])
+  await press(page, 'ArrowDown', 'Enter')
+  await press(page, 'Tab')
+  await type(page, 'marisol')
+  await press(page, 'Enter')
+  await type(page, 'Two, please.')
+  await press(page, 'Enter', 'Enter')
+  await type(page, 'mar')
+  await expect(suggestions(page).getByRole('option')).toHaveText(['MARISOL'])
+  await press(page, 'Enter')
+  await type(page, 'And tea.')
+  await press(page, 'Enter', 'Alt+6')
+  await type(page, 'sm')
+  await press(page, 'Enter')
+  await type(page, 'int. ni')
+  await expect(suggestions(page).getByRole('option')).toHaveText(['NIGHT MARKET'])
+  await press(page, 'Tab')
+  await expect(suggestions(page).getByRole('option').first()).toHaveText('DAY')
+  await type(page, 'n')
+  await press(page, 'Enter')
+  expect(await lines(page)).toEqual(['scene: INT. NIGHT MARKET - DAWN', 'character: MARISOL', 'dialogue: Two, please.', 'character: MARISOL', 'dialogue: And tea.',
+    'transition: SMASH CUT TO:', 'scene: INT. NIGHT MARKET - NIGHT', 'action: '])
+  await press(page, 'Tab')
+  await type(page, 'mar')
+  await press(page, 'Escape')
+  await expect(suggestions(page)).toHaveCount(0)
+  await press(page, 'Enter')
+  expect((await lines(page)).slice(-2)).toEqual(['character: MAR', 'dialogue: '])
+})
+
+test('cycles with Tab, indents lists and lets keyboard users out', async ({ page }) => {
+  await page.goto('/#/edit/first-script')
+  await expect(script(page)).toBeFocused()
+  await type(page, 'Rain.')
+  await press(page, 'Tab', 'Tab')
+  expect(await lines(page)).toEqual(['character: Rain.'])
+  await press(page, 'Shift+Tab')
+  expect(await lines(page)).toEqual(['action: Rain.'])
+  await page.getByRole('button', { name: 'Bulleted list', exact: true }).click()
+  await press(page, 'Tab')
+  await expect(script(page).locator('.script-block')).toHaveAttribute('data-script-indent', /\d+/)
+  await press(page, 'Escape', 'Tab')
+  await expect(script(page)).not.toBeFocused()
+})
+
+test('keeps freeform writing as it was', async ({ page }) => {
+  await create(page, 'Freeform')
+  await type(page, 'int. nothing special')
+  await press(page, 'Enter', 'Enter')
+  expect(await lines(page)).toEqual(['action: int. nothing special', 'action: ', 'action: '])
+})

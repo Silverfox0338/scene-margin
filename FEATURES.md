@@ -1,0 +1,116 @@
+# Scene Margin features
+
+Everything Scene Margin 1.0 can do. For setup, see the [README](README.md). For what's proposed next, see the [roadmap](ROADMAP.md).
+
+- [Project types](#project-types)
+- [Pages and layout](#pages-and-layout)
+- [Writing](#writing)
+- [Formatting and editing](#formatting-and-editing)
+- [Projects and tabs](#projects-and-tabs)
+- [Import and export](#import-and-export)
+- [Saving, history and sync](#saving-history-and-sync)
+- [Appearance](#appearance)
+- [Plugins](#plugins)
+- [Self-hosting](#self-hosting)
+
+## Project types
+
+A new script starts from a formatted draft for its type:
+
+| Type | What it's set up for |
+|---|---|
+| Film | Screenplay scenes, action and dialogue |
+| Television | A teaser and act structure for an episode |
+| Stage play | Acts, scenes and stage directions |
+| Podcast | Segments, speakers and production cues |
+| Video | Shots, voiceover and on-screen copy |
+| Game narrative | Interactive dialogue and player choices |
+| Freeform | Action, same-line dialogue, headings and notes mixed on one page |
+
+## Pages and layout
+
+- **Real pages.** Film and television scripts use 12-point Courier, and the page breaks on screen are the ones that print.
+- **Screenplay pagination.** Headings and character names stay with what follows, and dialogue split across pages gets (MORE) and (CONT'D).
+- **Continuous view.** **View → Continuous** shows one long sheet. Phones use it by default.
+- **Page setup.** Set paper, margins, header, page numbers, scene numbers and the title page in the **Page** panel, or drag the margin handles on the rulers. The handles also move with the arrow keys.
+- **Scene numbers.** Scenes number themselves. To fix one, such as 12A, use **Format → Scene number…**. **Keep current scene numbers** fixes them all, so scenes added between fixed ones take letters (12A, 12B) and a scene before scene 1 becomes A1. **Renumber scenes** frees them again. The outline, print, Final Draft and Fountain all use the same numbers.
+
+## Writing
+
+- **Element flow.** Enter starts the next element, and Enter on an empty line changes its type. Tab and Shift+Tab step through the types, or indent in a list. Escape, then Tab, leaves the script from the keyboard.
+- **Scene headings.** Typing `int.` or `ext.` starts one.
+- **Autocomplete.** Known characters, places, times and transitions are suggested as you type. Arrow keys choose, Enter or Tab accepts, Escape dismisses.
+- **Dual dialogue.** **Format → Dual dialogue** sets the speech at the cursor beside the next one, or the one before if nothing follows, and the same command splits them again. **Insert → Dual dialogue** starts an empty pair. A pair always stays on one page.
+- **Tables.** **Insert → Table** or the **Table** button. Cells hold ordinary script text, so formatting, lists, comments and Find work inside them. Tab moves to the next cell and adds a row at the end. Drag column lines to resize, and drag across cells to format or merge them. Long tables divide between rows.
+- **Comments.** Comment on any text, and resolve comments when they're dealt with.
+- **Proofreading.** The browser's dictionary, plus checks for repeated words and spacing.
+- **Find and Replace**, per tab.
+
+Freeform scripts skip the element rules, apart from Tab.
+
+## Formatting and editing
+
+- Bold, italic, underline, strikethrough, highlights and text color (presets or a custom hex color).
+- Paragraph alignment, styles, spacing and indentation.
+- Font family and size, zoom, and a format painter.
+- Bulleted and numbered lists and checklists.
+- Links, and PNG, JPEG, WebP or GIF images up to 2 MB.
+- Menu search, so you can find any command by name.
+- On phones, **More formatting tools** opens the extra controls.
+
+## Projects and tabs
+
+- **Tabs.** A project can hold many document tabs. Create, rename, duplicate, reorder or nest them under **Tabs**. Each tab has its own text, outline, Find results and undo history.
+- **Side by side.** Open two tabs at once with the split button, **View → Two tabs side by side**, or **Open side by side** in a tab's options. Both sides can be edited, and the toolbar, menus and panels follow the side you're writing in. Drag the border to resize. On small screens the two sides stack.
+- **Outline.** Jump between scenes from the outline.
+
+## Import and export
+
+| Format | Import | Export | Notes |
+|---|---|---|---|
+| Final Draft (`.fdx`) | Yes | Yes | Elements, text styles, title page, scene numbers (including 12A), dual dialogue, paper size and margins both ways. Script notes become comments, and comments go back out as script notes. Revision marks are left out. |
+| Word (`.docx`) | Yes | No | Read in the browser into an editable Freeform script: headings, emphasis, colors, highlights, lists, alignment, indents and tables. |
+| Fountain | Yes | Yes | With the included Fountain plugin. Keeps scene numbers and dual dialogue. |
+| Plain text | No | Yes | Script text only. Dual dialogue is written one speech after the other. |
+| Print / PDF | No | Yes | Through the browser's print dialog, with formatting kept. |
+| Scene Margin backup | Yes | Yes | The whole project, with comments and images. Older single-script backups still restore. |
+
+Exports can cover the active tab or all tabs. Before a Final Draft or plain text export drops anything, such as tables, images, links or a comment's resolved state, Scene Margin lists what will be lost and waits for **Export anyway**.
+
+## Saving, history and sync
+
+- **Saved twice.** Scripts are saved in the browser first, then on your Scene Margin server, so they follow you between devices.
+- **History.** The **History** panel keeps a version about every ten minutes while you write, plus any you name. Restoring one saves the current text first.
+- **Trash.** Deleted scripts stay in the library's Trash for 30 days.
+- **Conflicts.** If two devices change the same script while apart, both versions are kept and one is marked as a conflict copy.
+- **Backups.** **Export → Download backup** keeps your own copy, and **Restore backup** in the library opens one.
+
+## Appearance
+
+- Light, dark, or match the system.
+- **Keep page white**, so the page stays white in dark mode.
+- Rulers on or off, in inches or centimeters.
+
+Plugins and display settings stay in each browser.
+
+## Plugins
+
+Plugins can add commands, panels, checks, importers, exporters, templates, themes and autocomplete words. They run in a sandbox with no network access, list the permissions they want before you install them, and can have permissions turned off later. One Undo reverses each plugin edit to the script.
+
+Included plugins:
+
+- **Script statistics.** Estimated running time in the status bar, with dialogue shares, scenes and locations in the Plugins panel.
+- **Script checker.** Underlines incomplete scene headings, character names that look misspelled, and characters with no dialogue.
+- **Fountain.** Opens `.fountain` scripts and exports the current tab as Fountain.
+
+Anyone can write and sell their own plugins. See the [author guide](public/plugin-guide.txt).
+
+## Self-hosting
+
+- **One server, your scripts.** A single Node server with a SQLite database. No outside services.
+- **Passphrase sign-in.** One passphrase protects the server, and signed-in browsers stay signed in.
+- **HTTPS.** Use your own certificate, which is reloaded when renewed, or run behind Caddy or nginx.
+- **Daily snapshots**, plus copies to external folders such as a USB drive or NAS, checked after every copy.
+- **DNS rebinding protection**, with `--allow-host` for your own domain names.
+
+Setup for all of these is in the [README](README.md#self-hosting).

@@ -1,0 +1,9 @@
+node_modules/
+dist/
+playwright-report/
+test-results/
+server/data/
+private/
+*.7z
+*.zip
+release/

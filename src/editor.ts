@@ -1,0 +1,534 @@
+import { useLayoutEffect, useRef, useState } from 'react'
+import { Mark, Node } from '@tiptap/core'
+import Bold from '@tiptap/extension-bold'
+import Document from '@tiptap/extension-document'
+import HardBreak from '@tiptap/extension-hard-break'
+import Highlight from '@tiptap/extension-highlight'
+import Italic from '@tiptap/extension-italic'
+import Strike from '@tiptap/extension-strike'
+import Text from '@tiptap/extension-text'
+import Underline from '@tiptap/extension-underline'
+import { UndoRedo } from '@tiptap/extensions'
+import { closeHistory } from '@tiptap/pm/history'
+import { Fragment, Slice, type Node as PMNode, type Schema } from '@tiptap/pm/model'
+import { AllSelection, EditorState, NodeSelection, Plugin, TextSelection, type Selection } from '@tiptap/pm/state'
+import { CellSelection, isInTable } from '@tiptap/pm/tables'
+import { useEditor, type Editor, type JSONContent, type UseEditorOptions } from '@tiptap/react'
+import { isAlignment, isCommentId, isFontFamily, isListKind, isParagraphStyle, normalizeColor, outlineKinds, plainKind, safeImageSource, safeLink, speechKinds, textFormats, within, type Alignment, type Block, type DocumentTab, type Kind, type Format, type ParagraphFormatting, type TableCell as CellContent, type Template, type TextSpan } from './model'
+import { Suggestions, type ExtraWords, type KnownLine } from './autocomplete'
+import { PageLayout } from './pageLayout'
+import { clearMarks, PluginMarks } from './pluginMarks'
+import { clearSearchState, SearchHighlights } from './search'
+import { DualSide, dualDepth, leaveSide, ScriptDual } from './dual'
+import { nextCell, ScriptTable, TableCell, TableRow } from './tables'
+import { cycleKind, emptyKind, isLeaving, nextKind, TypingFlow } from './typingFlow'
+
+const ScriptDocument = Document.extend({ content: '(scriptBlock | scriptImage | scriptTable | scriptDual)+' })
+
+function readFontStyle(element: HTMLElement) {
+  const font = element.style.fontFamily.split(',')[0].trim().replace(/^["']|["']$/g, '')
+  const measure = element.style.fontSize.match(/^(\d+(?:\.\d+)?)(px|pt)$/)
+  const size = measure ? Math.round(Number(measure[1]) * (measure[2] === 'px' ? 0.75 : 1)) : undefined
+  const color = normalizeColor(element.style.color)
+  return { font: isFontFamily(font) ? font : null, size: within(size, 6, 96) ? size : null, color: color ?? null }
+}
+
+const TextInk = Mark.create({
+  name: 'ink',
+  addAttributes() {
+    return { color: { default: null, rendered: false }, font: { default: null, rendered: false }, size: { default: null, rendered: false } }
+  },
+  parseHTML() {
+    return [{ tag: 'span[style]', getAttrs: element => {
+      const style = readFontStyle(element)
+      return style.color || style.font || style.size ? style : false
+    } }, { style: 'color', getAttrs: value => {
+      const color = normalizeColor(value)
+      return color ? { color } : false
+    } }]
+  },
+  renderHTML({ mark }) {
+    const { color, font, size } = mark.attrs
+    const style = [normalizeColor(color) && `--ink-color: ${normalizeColor(color)}; color: ${normalizeColor(color)}`,
+      isFontFamily(font) && `font-family: "${font}", ${font === 'Courier Prime' ? 'monospace' : ['Georgia', 'Times New Roman'].includes(font) ? 'serif' : 'sans-serif'}`,
+      within(size, 6, 96) && `font-size: ${size}pt`].filter(Boolean).join('; ')
+    return ['span', style ? { style } : {}, 0]
+  },
+})
+
+const ScriptLink = Mark.create({
+  name: 'scriptLink',
+  inclusive: false,
+  addAttributes() { return { href: { default: null, rendered: false } } },
+  parseHTML() { return [{ tag: 'a[href]', getAttrs: el => {
+    const href = safeLink(el.getAttribute('href'))
+    return href ? { href } : false
+  } }] },
+  renderHTML({ mark }) {
+    const href = safeLink(mark.attrs.href)
+    return href ? ['a', { href, target: '_blank', rel: 'noopener noreferrer' }, 0] : ['span', 0]
+  },
+})
+
+const CommentAnchor = Mark.create({
+  name: 'commentAnchor',
+  excludes: '',
+  inclusive: false,
+  addAttributes() { return { id: { default: null, rendered: false } } },
+  renderHTML({ mark }) { return ['span', isCommentId(mark.attrs.id) ? { 'data-comment-id': mark.attrs.id, class: 'comment-anchor' } : {}, 0] },
+})
+
+const ScriptImage = Node.create({
+  name: 'scriptImage',
+  group: 'block',
+  atom: true,
+  selectable: true,
+  addAttributes() { return { src: { default: null, rendered: false }, alt: { default: '', rendered: false } } },
+  parseHTML() {
+    return [{ tag: 'figure[data-script-image]', getAttrs: element => {
+      const image = element.querySelector('img')
+      const src = image?.getAttribute('src')
+      return safeImageSource(src) ? { src, alt: (image?.getAttribute('alt') ?? '').slice(0, 350) } : false
+    } }]
+  },
+  renderHTML({ node }) {
+    const { src, alt } = node.attrs
+    return ['figure', { class: 'script-image', 'data-script-image': '' },
+      ...(safeImageSource(src) ? [['img', { src, alt, draggable: 'false' }]] : [])]
+  },
+})
+
+const paragraphKeys = ['alignment', 'indent', 'paragraphStyle', 'lineHeight', 'spaceAfter'] as const
+
+const ScriptBlock = Node.create<{ kinds: Kind[]; format: Format }>({
+  name: 'scriptBlock',
+  group: 'block',
+  content: 'inline*',
+  marks: [...textFormats, 'ink', 'scriptLink', 'commentAnchor'].join(' '),
+  addOptions() { return { kinds: ['action'], format: 'freeform' } },
+  addAttributes() {
+    return {
+      kind: { default: plainKind(this.options.kinds), rendered: false },
+      alignment: {
+        default: null,
+        parseHTML: element => isAlignment(element.style.textAlign) ? element.style.textAlign : null,
+        renderHTML: ({ alignment }) => isAlignment(alignment) ? { style: `text-align: ${alignment}` } : {},
+      },
+      indent: {
+        default: null,
+        parseHTML: element => Math.min(160, Math.max(0, Number(element.getAttribute('data-script-indent')) || 0)) || null,
+        renderHTML: ({ indent }) => typeof indent === 'number' && indent > 0 && indent <= 160
+          ? { 'data-script-indent': indent, style: `--script-indent: ${indent}px` } : {},
+      },
+      paragraphStyle: {
+        default: null,
+        parseHTML: element => element.getAttribute('data-paragraph-style'),
+        renderHTML: ({ paragraphStyle }) => isParagraphStyle(paragraphStyle) ? { 'data-paragraph-style': paragraphStyle } : {},
+      },
+      lineHeight: {
+        default: null,
+        parseHTML: element => Number(element.getAttribute('data-line-height')) || null,
+        renderHTML: ({ lineHeight }) => within(lineHeight, 1, 3) ? { 'data-line-height': lineHeight, style: `line-height: ${lineHeight}` } : {},
+      },
+      spaceAfter: {
+        default: null,
+        parseHTML: element => element.hasAttribute('data-space-after') ? Number(element.getAttribute('data-space-after')) : null,
+        renderHTML: ({ spaceAfter }) => within(spaceAfter, 0, 48) ? { 'data-space-after': spaceAfter, style: `margin-block-end: ${spaceAfter}pt` } : {},
+      },
+      checked: { default: false, rendered: false, parseHTML: element => element.getAttribute('data-checked') === 'true' },
+      // Never copied with the text, so a pasted or split heading can't repeat a number.
+      sceneNumber: { default: null, rendered: false, parseHTML: () => null },
+    }
+  },
+  parseHTML() {
+    return [{
+      tag: 'div[data-script-block]',
+      getAttrs: element => {
+        const kind = element.getAttribute('data-script-block') as Kind
+        return { kind: this.options.kinds.includes(kind) || isListKind(kind) ? kind : this.options.kinds[0] }
+      },
+    }, ...['p', 'div:not([data-script-block])', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'].map(tag => ({ tag }))]
+  },
+  renderHTML({ node, HTMLAttributes }) {
+    const { kind, checked } = node.attrs
+    const attrs = { ...HTMLAttributes, 'data-script-block': kind, class: 'script-block' }
+    if (kind !== 'checklist') return ['div', attrs, 0]
+    return ['div', { ...attrs, 'data-checked': String(checked) },
+      ['button', { type: 'button', contenteditable: 'false', 'data-check-item': '', role: 'checkbox', 'aria-checked': String(checked), 'aria-label': checked ? 'Uncheck item' : 'Check item' }],
+      ['span', { class: 'checklist-content' }, 0]]
+  },
+  addProseMirrorPlugins() {
+    const { kinds } = this.options
+    return [new Plugin({
+      // Clearing the whole script starts it again from the format's first element.
+      appendTransaction(transactions, old, state) {
+        const only = state.doc.firstChild
+        if (!(old.selection instanceof AllSelection) || !transactions.some(item => item.docChanged) || transactions.some(item => item.getMeta('history$'))
+          || state.doc.childCount > 1 || only?.type.name !== 'scriptBlock' || only.content.size || only.attrs.kind === kinds[0]) return
+        return state.tr.setNodeMarkup(0, undefined, { ...only.attrs, kind: kinds[0] })
+      },
+    })]
+  },
+  addKeyboardShortcuts() {
+    const { kinds, format } = this.options
+    const onTab = (direction: 1 | -1) => {
+      const { $from } = this.editor.state.selection
+      if (!$from.depth || isLeaving(this.editor.view)) return false
+      if (isInTable(this.editor.state)) return nextCell(this.editor, direction)
+      const kind = $from.parent.attrs.kind as Kind
+      // A pair holds speech, so Tab cycles only through its parts there.
+      const choices = dualDepth($from) ? speechKinds.filter(item => kinds.includes(item)) : kinds
+      return isListKind(kind) ? changeIndent(this.editor, direction) : setKind(this.editor, cycleKind(kind, choices.length ? choices : kinds, direction))
+    }
+    const shortcuts: Record<string, () => boolean> = {
+      Tab: () => onTab(1),
+      'Shift-Tab': () => onTab(-1),
+      Enter: () => {
+        const { $from, empty } = this.editor.state.selection
+        if (this.editor.state.selection instanceof NodeSelection && this.editor.state.selection.node.type.name === 'scriptImage') {
+          return insertBlocks(this.editor, [{ kind: this.options.kinds.includes('action') ? 'action' : this.options.kinds[0], text: '' }])
+        }
+        if (!$from.depth) return false
+        if (this.editor.state.selection instanceof CellSelection) return true
+        const inTable = isInTable(this.editor.state)
+        const { parent } = $from
+        const kind = (parent.attrs.kind ?? kinds[0]) as Kind
+        if (empty && dualDepth($from)) {
+          const following = nextKind(kind, kinds, format)
+          const ends = $from.parentOffset === parent.content.size
+          if (isBlank(parent)) return leaveSide(this.editor, true, kind === 'dialogue' || kind === 'parenthetical' ? following : plainKind(kinds))
+          if (ends && !speechKinds.includes(following)) return leaveSide(this.editor, false, following)
+        }
+        if (empty && isBlank(parent) && !inTable) {
+          const changed = emptyKind(kind, kinds, format)
+          if (changed) return setKind(this.editor, changed)
+        }
+        // Enter just inside a closing bracket finishes the parenthetical.
+        const closing = kind === 'parenthetical' && empty && parent.textBetween($from.parentOffset, parent.content.size) === ')'
+        const next = empty && (closing || $from.parentOffset === parent.content.size)
+          ? !parent.content.size && isListKind(kind) ? plainKind(kinds) : inTable ? kind : nextKind(kind, kinds, format)
+          : kind
+        const chain = this.editor.chain()
+        return (closing ? chain.setTextSelection($from.end()) : chain).splitBlock().command(({ tr }) => {
+          const current = tr.selection.$from
+          tr.setNodeMarkup(current.before(), undefined, { kind: next,
+            ...(kind === next ? { ...$from.parent.attrs, checked: false, sceneNumber: null } : {}) })
+          return true
+        }).run()
+      },
+    }
+    this.options.kinds.forEach((kind, index) => {
+      shortcuts[`Alt-${index + 1}`] = () => setKind(this.editor, kind)
+    })
+    return shortcuts
+  },
+})
+
+/** An untouched pair of brackets counts as an empty parenthetical. */
+const isBlank = (node: PMNode) => !node.content.size || (node.attrs.kind === 'parenthetical' && node.textContent === '()')
+
+function blockJSON({ kind, text, spans = [], image, table, dual, ...attributes }: Block): JSONContent {
+  if (kind === 'image' && image) return { type: 'scriptImage', attrs: image }
+  if (kind === 'dual' && dual) return { type: 'scriptDual', content: dual.map(side => ({ type: 'dualSide', content: side.map(blockJSON) })) }
+  if (kind === 'table' && table) return { type: 'scriptTable', attrs: { widths: table.widths ?? null }, content: table.rows.map(cells => ({ type: 'tableRow',
+    content: cells.map(({ blocks, colspan = 1, rowspan = 1 }) => ({ type: 'tableCell', attrs: { colspan, rowspan }, content: blocks.map(blockJSON) })) })) }
+  const content: JSONContent[] = []
+  function append(part: string, span?: TextSpan) {
+    const marks: NonNullable<JSONContent['marks']> = span?.formats.map(type => type === 'highlight' && span.highlightColor
+      ? { type, attrs: { color: span.highlightColor } } : { type }) ?? []
+    if (span && (span.color || span.font || span.size)) marks.push({ type: 'ink', attrs: { color: span.color, font: span.font, size: span.size } })
+    if (span?.href) marks.push({ type: 'scriptLink', attrs: { href: span.href } })
+    span?.commentIds?.forEach(id => marks.push({ type: 'commentAnchor', attrs: { id } }))
+    part.split('\n').forEach((line, index) => {
+      if (index) content.push({ type: 'hardBreak' })
+      if (line) content.push({ type: 'text', text: line, ...(marks.length ? { marks } : {}) })
+    })
+  }
+  let end = 0
+  for (const span of spans) {
+    append(text.slice(end, span.from))
+    append(text.slice(span.from, span.to), span)
+    end = span.to
+  }
+  append(text.slice(end))
+  return { type: 'scriptBlock', attrs: { kind, ...attributes }, content }
+}
+
+function scriptJSON(blocks: Block[]): JSONContent {
+  return { type: 'doc', content: blocks.map(blockJSON) }
+}
+
+export const blockNodes = (schema: Schema, blocks: Block[]) => blocks.map(block => schema.nodeFromJSON(blockJSON(block)))
+
+export function documentFor(editor: Editor, blocks: Block[]) {
+  return editor.schema.nodeFromJSON(scriptJSON(blocks))
+}
+
+function blockText(node: PMNode) {
+  return node.textBetween(0, node.content.size, '', '\n')
+}
+
+export function editorBlocks(editor: Editor): Block[] {
+  return readBlocks(editor.state.doc)
+}
+
+function readTable(table: PMNode): Block {
+  const rows: CellContent[][] = []
+  table.forEach(row => {
+    const cells: CellContent[] = []
+    row.forEach(cell => {
+      const { colspan, rowspan } = cell.attrs
+      cells.push({ blocks: readBlocks(cell), ...(colspan > 1 ? { colspan } : {}), ...(rowspan > 1 ? { rowspan } : {}) })
+    })
+    rows.push(cells)
+  })
+  return { kind: 'table', text: '', table: { rows, ...(table.attrs.widths ? { widths: table.attrs.widths } : {}) } }
+}
+
+function readBlocks(parent: PMNode): Block[] {
+  const blocks: Block[] = []
+  parent.forEach(node => {
+    if (node.type.name === 'scriptImage') {
+      blocks.push({ kind: 'image', text: '', image: { src: node.attrs.src, alt: node.attrs.alt } })
+      return
+    }
+    if (node.type.name === 'scriptTable') { blocks.push(readTable(node)); return }
+    if (node.type.name === 'scriptDual') { blocks.push({ kind: 'dual', text: '', dual: [readBlocks(node.child(0)), readBlocks(node.child(1))] }); return }
+    const spans: NonNullable<Block['spans']> = []
+    node.forEach((child, offset) => {
+      if (!child.isText || !child.marks.length) return
+      const span = formatSpan(child.marks, offset, offset + child.nodeSize)
+      if (span) spans.push(span)
+    })
+    const { kind, checked, sceneNumber } = node.attrs
+    const formatting = Object.fromEntries(paragraphKeys.filter(key => node.attrs[key] != null).map(key => [key, node.attrs[key]]))
+    blocks.push({ kind, text: blockText(node), ...formatting, ...(spans.length ? { spans } : {}), ...(checked ? { checked: true } : {}),
+      ...(kind === 'scene' && sceneNumber ? { sceneNumber } : {}) })
+  })
+  return blocks
+}
+
+function formatSpan(marks: PMNode['marks'], from: number, to: number): TextSpan | undefined {
+  const formats = textFormats.filter(format => marks.some(mark => mark.type.name === format))
+  const ink = marks.find(mark => mark.type.name === 'ink')?.attrs
+  const color = normalizeColor(ink?.color)
+  const font = isFontFamily(ink?.font) ? ink.font : undefined
+  const size = within(ink?.size, 6, 96) ? ink.size : undefined
+  const href = safeLink(marks.find(mark => mark.type.name === 'scriptLink')?.attrs.href)
+  const commentIds = marks.filter(mark => mark.type.name === 'commentAnchor').map(mark => mark.attrs.id).filter(isCommentId)
+  const highlightColor = normalizeColor(marks.find(mark => mark.type.name === 'highlight')?.attrs.color)
+  if (formats.length || color || font || size || href || commentIds.length) return { from, to, formats, ...(color ? { color } : {}),
+    ...(highlightColor ? { highlightColor } : {}), ...(font ? { font } : {}), ...(size ? { size } : {}), ...(href ? { href } : {}),
+    ...(commentIds.length ? { commentIds } : {}) }
+}
+
+export function useScriptEditor(template: Template, tab: DocumentTab, tabs: DocumentTab[], onChange: (tabId: string, blocks: Block[]) => void, active: boolean, words: ExtraWords) {
+  const { kinds, format } = template
+  const tabList = useRef(tabs)
+  tabList.current = tabs
+  const wordLists = useRef(words)
+  wordLists.current = words
+  const displayed = useRef(tab.id)
+  const sessions = useRef(new Map<string, { state: EditorState; scroll: number; blocks?: Block[] }>())
+  // Tiptap compares these by identity, and would set the editor up again on each render if they were new.
+  const [options] = useState(() => ({
+    extensions: [ScriptDocument, ScriptBlock.configure({ kinds, format }), ScriptImage, ScriptTable, TableRow, TableCell, ScriptDual, DualSide, Text, HardBreak, Bold, Italic, Underline, Strike, Highlight.configure({ multicolor: true }), TextInk, ScriptLink, CommentAnchor, UndoRedo, SearchHighlights, PluginMarks, PageLayout,
+      TypingFlow.configure({ kinds, format }),
+      Suggestions.configure({ format, words: () => wordLists.current, others: (): KnownLine[] => tabList.current.filter(item => item.id !== displayed.current).flatMap(item => item.blocks) })],
+    enableInputRules: false,
+    enablePasteRules: false,
+    content: scriptJSON(tab.blocks),
+    autofocus: active && tab.blocks.length === 1 && !tab.blocks[0].text && window.matchMedia('(pointer: fine)').matches ? 'start' : false,
+    editorProps: {
+      attributes: { class: 'script-content', 'aria-label': 'Script draft', role: 'textbox', 'aria-multiline': 'true',
+        'aria-description': 'Tab changes the element type. Press Escape, then Tab, to leave the script.' },
+      handleDOMEvents: {
+        click(view, event) {
+          const button = event.target instanceof Element ? event.target.closest('[data-check-item]') : null
+          const wrapper = button?.closest('[data-script-block="checklist"]')
+          if (!wrapper) return false
+          const inside = view.state.doc.resolve(view.posAtDOM(wrapper, 0))
+          const node = inside.depth ? inside.parent : inside.nodeAfter
+          if (node?.attrs.kind !== 'checklist') return false
+          event.preventDefault()
+          view.dispatch(view.state.tr.setNodeMarkup(inside.depth ? inside.before() : inside.pos, undefined, { ...node.attrs, checked: !node.attrs.checked }))
+          return true
+        },
+      },
+      clipboardTextParser: (text, context) => {
+        const kind = context.parent.attrs.kind ?? kinds[0]
+        const nodes = text.replace(/\r\n?/g, '\n').split('\n').map(line => context.doc.type.schema.nodeFromJSON(blockJSON({ kind, text: line })))
+        return Slice.maxOpen(Fragment.fromArray(nodes))
+      },
+      handlePaste(view, event, slice) {
+        const html = event.clipboardData?.getData('text/html')
+        if (!html || html.includes('data-script-block')) return false
+        const { state } = view
+        const kind = state.selection.$from.parent.attrs.kind ?? kinds[0]
+        const blocks: PMNode[] = []
+        let formatted = false
+        let table = false
+        slice.content.forEach(node => { if (node.type.name === 'scriptTable') table = true })
+        if (table) {
+          // Cells pasted into a table are placed by prosemirror-tables.
+          if (isInTable(state)) return false
+          slice.content.forEach(node => { blocks.push(node.type.name === 'scriptBlock' ? node.type.create({ ...node.attrs, kind }, node.content) : node) })
+          view.dispatch(state.tr.replaceSelection(new Slice(Fragment.fromArray(blocks), 0, 0)).setMeta('paste', true).setMeta('uiEvent', 'paste').scrollIntoView())
+          return true
+        }
+        slice.content.forEach(node => {
+          if (node.type.name !== 'scriptBlock') return
+          node.forEach(child => { if (child.marks.length) formatted = true })
+          if (node.attrs.alignment) formatted = true
+          blocks.push(node.type.create({ kind, alignment: node.attrs.alignment, indent: node.attrs.indent }, node.content))
+        })
+        if (formatted && blocks.length === slice.content.childCount) {
+          const content = new Slice(Fragment.fromArray(blocks), slice.openStart, slice.openEnd)
+          view.dispatch(state.tr.replaceSelection(content).setMeta('paste', true).setMeta('uiEvent', 'paste').scrollIntoView())
+          return true
+        }
+        const plain = event.clipboardData?.getData('text/plain')
+        if (plain === undefined) return false
+        view.pasteText(plain)
+        return true
+      },
+    },
+  } satisfies UseEditorOptions))
+  const editor = useEditor({ ...options, onUpdate: ({ editor }) => onChange(displayed.current, editorBlocks(editor)) })
+  useLayoutEffect(() => {
+    if (!editor || displayed.current === tab.id) return
+    const writer = editor.view.dom.closest('.writer')
+    const { state, view } = editor
+    sessions.current.set(displayed.current, { state: clearMarks(clearSearchState(state)), scroll: writer?.scrollTop ?? 0,
+      blocks: tabList.current.find(item => item.id === displayed.current)?.blocks })
+    const session = sessions.current.get(tab.id)
+    // The other pane may have edited this tab since it was last shown here. Its saved text always wins.
+    const previous = session?.blocks === tab.blocks ? session : undefined
+    displayed.current = tab.id
+    view.updateState(previous?.state ?? EditorState.create({ doc: editor.schema.nodeFromJSON(scriptJSON(tab.blocks)), plugins: state.plugins }))
+    view.dispatch(view.state.tr)
+    if (writer) writer.scrollTop = previous?.scroll ?? 0
+  }, [editor, tab.id, tab.blocks])
+  return editor
+}
+
+export function setKind(editor: Editor, kind: Kind) {
+  const { selection } = editor.state
+  const { parent, depth } = selection.$from
+  if (!selection.empty || !depth || !isBlank(parent) || (kind === 'parenthetical') === (parent.content.size > 0)) return changeBlocks(editor, { kind })
+  // Brackets arrive and leave with an empty parenthetical.
+  return editor.chain().focus().command(({ tr }) => {
+    const { $from } = tr.selection
+    tr.setNodeMarkup($from.before(), undefined, { ...parent.attrs, kind })
+    if (kind === 'parenthetical') tr.insertText('()', $from.start()).setSelection(TextSelection.create(tr.doc, $from.start() + 1))
+    else tr.delete($from.start(), $from.end())
+    return true
+  }).run()
+}
+
+export function changeIndent(editor: Editor, direction: -1 | 1) {
+  return changeBlocks(editor, attrs => ({ indent: Math.max(0, Math.min((attrs.indent ?? 0) + direction * 20, 160)) || null }))
+}
+
+export function setAlignment(editor: Editor, alignment: Alignment | null) {
+  return changeBlocks(editor, { alignment })
+}
+
+type ParagraphChanges = { [Key in keyof ParagraphFormatting]?: ParagraphFormatting[Key] | null } & { kind?: Kind; checked?: boolean }
+
+/** Every paragraph touched by the selection, including each cell of a selection inside a table. */
+export function selectedBlocks({ ranges }: Selection, visit: (node: PMNode, position: number) => void) {
+  for (const { $from, $to } of ranges) {
+    const start = $from.parent.isTextblock ? $from.before() : $from.pos
+    $from.doc.nodesBetween(start, Math.min($from.doc.content.size, Math.max(start + 1, $to.pos)), (node, position) => {
+      if (node.type.name !== 'scriptBlock') return true
+      visit(node, position)
+      return false
+    })
+  }
+}
+
+export function changeBlocks(editor: Editor, attributes: ParagraphChanges | ((current: PMNode['attrs']) => ParagraphChanges)) {
+  return editor.chain().focus().command(({ tr }) => {
+    selectedBlocks(tr.selection, (node, pos) => {
+      const changes = typeof attributes === 'function' ? attributes(node.attrs) : attributes
+      tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...changes })
+    })
+    return true
+  }).run()
+}
+
+export function jumpTo(editor: Editor, index: number) {
+  let position = 0
+  for (let i = 0; i < index && i < editor.state.doc.childCount; i++) position += editor.state.doc.child(i).nodeSize
+  editor.chain().focus(undefined, { scrollIntoView: false }).setTextSelection(position + 1).run()
+  const target = editor.view.nodeDOM(position)
+  if (target instanceof HTMLElement) target.scrollIntoView({ block: 'nearest' })
+}
+
+export function currentOutline(blocks: Block[], index: number) {
+  return blocks.reduce((closest, block, position) => position <= index && outlineKinds.includes(block.kind) && block.text.trim() ? position : closest, -1)
+}
+
+export type Anchor = {
+  doc: PMNode; from: number; to: number; end: number; selection: string; inline: boolean;
+}
+
+export function captureAnchor(editor: Editor): Anchor {
+  const { state } = editor
+  const { $from, $to, from, to, empty } = state.selection
+  return { doc: state.doc, from, to, end: !$to.depth ? state.doc.content.size : $to.parent.type.name === 'tableCell' ? $to.pos : $to.after(), selection: empty ? '' : state.doc.textBetween(from, to, '\n', '\n'), inline: $from.parent.isTextblock && $from.sameParent($to) }
+}
+
+export function insertBlocks(editor: Editor, blocks: Block[], anchor = captureAnchor(editor)) {
+  const inserted = editor.chain().focus().command(({ tr }) => {
+    const nodes = blocks.map(block => tr.doc.type.schema.nodeFromJSON(blockJSON(block)))
+    closeHistory(tr)
+    // Pictures and tables can't go inside a cell, so they follow the whole table.
+    // So do paragraphs that aren't speech, when the cursor is in dual dialogue.
+    const $end = tr.doc.resolve(anchor.end)
+    const outside = dualDepth($end) > 0 && nodes.some(node => !speechKinds.includes(node.attrs.kind))
+    const end = $end.depth && (outside || nodes.some(node => node.type.name !== 'scriptBlock')) ? $end.after(1) : anchor.end
+    tr.insert(end, Fragment.fromArray(nodes))
+    tr.setSelection(TextSelection.near(tr.doc.resolve(end + 1)))
+    return true
+  }).scrollIntoView().run()
+  if (inserted) editor.view.dispatch(closeHistory(editor.state.tr))
+  return inserted
+}
+
+export function replaceSelection(editor: Editor, text: string, anchor: Anchor) {
+  const replaced = editor.chain().focus().command(({ tr }) => {
+    const kind = tr.doc.resolve(anchor.from).parent.attrs.kind as Kind
+    const span = text ? formatSpan(tr.doc.resolve(anchor.from).nodeAfter?.marks ?? [], 0, text.length) : undefined
+    const spans = span ? [span] : undefined
+    const node = tr.doc.type.schema.nodeFromJSON(blockJSON({ text, kind, spans }))
+    closeHistory(tr)
+    tr.replaceWith(anchor.from, anchor.to, node.content)
+    tr.setSelection(TextSelection.near(tr.doc.resolve(anchor.from + node.content.size)))
+    return true
+  }).scrollIntoView().run()
+  if (replaced) editor.view.dispatch(closeHistory(editor.state.tr))
+  return replaced
+}
+
+/** Fixes the scene number of every heading the label map names, or frees them all when labels is null. One undo step. */
+export function setSceneNumbers(editor: Editor, labels: Map<number, string | null> | null) {
+  const changed = editor.chain().focus(undefined, { scrollIntoView: false }).command(({ tr }) => {
+    closeHistory(tr)
+    tr.doc.forEach((node, position, index) => {
+      if (node.type.name !== 'scriptBlock' || node.attrs.kind !== 'scene') return
+      const value = labels ? labels.has(index) ? labels.get(index) ?? null : node.attrs.sceneNumber : null
+      if (value !== node.attrs.sceneNumber) tr.setNodeMarkup(position, undefined, { ...node.attrs, sceneNumber: value })
+    })
+    return tr.docChanged
+  }).run()
+  if (changed) editor.view.dispatch(closeHistory(editor.state.tr))
+  return changed
+}
+
+export function hasFixedScenes(doc: PMNode) {
+  let found = false
+  doc.forEach(node => { found ||= node.attrs.kind === 'scene' && !!node.attrs.sceneNumber })
+  return found
+}
