@@ -187,7 +187,9 @@
 .writer { flex: 1; min-width: 0; min-height: 0; overflow: auto; padding: 28px 24px 40px; scrollbar-color: var(--line-strong) transparent; }
 .split .writer { padding-inline: 8px; }
 .save-error { width: min(100%, 816px); margin-inline: auto; display: flex; align-items: center; gap: 8px; margin-bottom: 12px; padding: 9px 12px; border: 1px solid var(--danger-line); border-radius: 8px; background: var(--danger-surface); color: var(--danger); font-size: 13px; }
-.script-content { counter-reset: script-list; color: var(--paper-ink); caret-color: var(--paper-ink); font-family: "Courier Prime", "Courier New", monospace; font-size: 16px; line-height: 1.42; white-space: pre-wrap; overflow-wrap: anywhere; outline: none; }
+/* Without geometricPrecision, Chromium on Linux rounds glyph widths to whole pixels at each zoom, so a line could wrap
+   differently on screen than in the hidden copy that measures pages at true size, and page breaks would drift. */
+.script-content { counter-reset: script-list; color: var(--paper-ink); caret-color: var(--paper-ink); font-family: "Courier Prime", "Courier New", monospace; font-size: 16px; line-height: 1.42; white-space: pre-wrap; overflow-wrap: anywhere; outline: none; text-rendering: geometricPrecision; }
 /* Shown as capitals while typing; typingFlow.ts writes them into the text when the line is finished. */
 :is(.format-film, .format-tv, .format-stage, .format-podcast, .format-video, .format-game) .script-block:is([data-script-block="act"], [data-script-block="scene"], [data-script-block="character"], [data-script-block="speaker"], [data-script-block="transition"], [data-script-block="segment"], [data-script-block="shot"]) { text-transform: uppercase; }
 /* Tiptap adds break-spaces later in the page, which would wrap lines differently from the measured and printed copies. */
