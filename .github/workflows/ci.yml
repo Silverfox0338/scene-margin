@@ -32,13 +32,22 @@ jobs:
       - run: npm run test:server
 
   browser:
-    # The browser tests are written and verified against Edge on Windows. Several still fail on
-    # Linux, where fonts, spellcheck and text layout differ, so they run here until that's fixed.
-    name: Browser tests (Windows, Edge)
-    runs-on: windows-latest
+    # Linux runs Playwright's bundled Chromium; Windows runs Edge, which the tests were first written against.
+    name: Browser tests (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux, Chromium
+            os: ubuntu-latest
+            channel: ''
+          - name: Windows, Edge
+            os: windows-latest
+            channel: msedge
     env:
-      SCENEMARGIN_TEST_CHANNEL: msedge
+      SCENEMARGIN_TEST_CHANNEL: ${{ matrix.channel }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -46,12 +55,15 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: Install Chromium and its system libraries
+        if: runner.os == 'Linux'
+        run: npx playwright install --with-deps chromium
       - run: npm run build
       - run: npm test
       - name: Keep the test report when something fails
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: test-results
+          name: test-results-${{ runner.os }}
           path: test-results/
           retention-days: 7

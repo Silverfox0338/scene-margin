@@ -8,6 +8,6 @@ export default defineConfig({
   timeout: 35_000,
   // Shared CI machines are slower and noisier, so a timing test gets one more try there.
   retries: process.env.CI ? 1 : 0,
-  use: { baseURL: deployedURL || 'http://127.0.0.1:4173', browserName: 'chromium', channel: process.env.SCENEMARGIN_TEST_CHANNEL },
+  use: { baseURL: deployedURL || 'http://127.0.0.1:4173', browserName: 'chromium', channel: process.env.SCENEMARGIN_TEST_CHANNEL || undefined },
   webServer: deployedURL ? undefined : { command: 'npm run preview -- --port 4173 --strictPort', url: 'http://127.0.0.1:4173', reuseExistingServer: !process.env.CI },
 })
