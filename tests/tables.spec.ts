@@ -55,12 +55,15 @@ test('adds, removes, merges and splits cells, and undoes each step', async ({ pa
   expect(await grid(page)).toEqual([['a', 'b', ''], ['c', 'd', '']])
   await choose(page, 'Insert row above')
   expect(await grid(page)).toEqual([['', '', ''], ['a', 'b', ''], ['c', 'd', '']])
+  // The script takes focus back on the next frame; an undo pressed before then would go to the menu button.
+  await expect(script(page)).toBeFocused()
   await page.keyboard.press('Control+z')
   await page.keyboard.press('Control+z')
   expect(await grid(page)).toEqual([['a', 'b'], ['c', 'd']])
   await cell(page, 0, 0).click()
   await choose(page, 'Delete row')
   expect(await grid(page)).toEqual([['c', 'd']])
+  await expect(script(page)).toBeFocused()
   await page.keyboard.press('Control+z')
   // Drag over two cells, format both, then merge them.
   const from = (await cell(page, 0, 0).boundingBox())!
@@ -87,6 +90,7 @@ test('adds, removes, merges and splits cells, and undoes each step', async ({ pa
   await choose(page, 'Delete table')
   await expect(script(page).locator('table')).toHaveCount(0)
   await expect(script(page)).toHaveText('BeforeAfter')
+  await expect(script(page)).toBeFocused()
   await page.keyboard.press('Control+z')
   await expect(script(page).locator('table')).toHaveCount(1)
 })

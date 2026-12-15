@@ -18,6 +18,8 @@ async function selectLine(page: Page, index: number) {
   await block(page, index).click()
   await page.keyboard.press('Home')
   await page.keyboard.press('Shift+End')
+  // ProseMirror reads a keyboard selection from the selectionchange event, which can come a frame later.
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve))))
 }
 
 test('formats typography and paragraphs, paints a second selection, and clears it', async ({ page }) => {
@@ -139,7 +141,8 @@ test('finds toolbar commands, opens browser proofreading controls and prints', a
   await proof.getByRole('checkbox', { name: 'Browser spell check' }).uncheck()
   await expect(draft(page)).toHaveAttribute('spellcheck', 'false')
   await proof.getByRole('button', { name: /Repeated word/ }).click()
-  expect(await page.evaluate(() => getSelection()?.toString())).toBe('can can')
+  // The script takes focus, and shows the selection, on the next frame.
+  await expect.poll(() => page.evaluate(() => getSelection()?.toString())).toBe('can can')
   await page.evaluate(() => {
     window.print = () => { document.body.dataset.printRequested = 'true' }
   })

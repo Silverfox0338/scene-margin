@@ -6,6 +6,7 @@ const script = (page: Page) => page.getByRole('textbox', { name: 'Script draft' 
 const menus = (page: Page) => page.getByRole('navigation', { name: 'Document menus' })
 const kinds = ['scene', 'action', 'character', 'dialogue', 'parenthetical', 'transition']
 const heading = (page: Page, text: string) => script(page).locator('[data-script-block="scene"]', { hasText: text })
+// Numbers are drawn as decorations on the frame after an edit, so checks poll them.
 const labels = (page: Page) => script(page).locator('[data-script-block="scene"]').evaluateAll(items => items.map(item => item.getAttribute('data-scene-number')))
 
 test.beforeEach(({ page }) => { page.on('pageerror', error => { throw error }) })
@@ -31,14 +32,14 @@ const scenes = (...numbers: (string | undefined)[]): TestBlock[] => numbers.flat
 
 test('numbers new scenes around fixed ones with letters', async ({ page }) => {
   await openScript(page, scenes(undefined, '12', undefined, '13', undefined))
-  expect(await labels(page)).toEqual(['1', '12', '12A', '13', '14'])
+  await expect.poll(() => labels(page)).toEqual(['1', '12', '12A', '13', '14'])
   await openScript(page, scenes(undefined, '1', undefined, undefined, '20', undefined))
-  expect(await labels(page)).toEqual(['A1', '1', '1A', '1B', '20', '21'])
+  await expect.poll(() => labels(page)).toEqual(['A1', '1', '1A', '1B', '20', '21'])
 })
 
 test('sets, fixes and clears scene numbers from the Format menu', async ({ page }) => {
   await openScript(page, scenes(undefined, undefined, undefined))
-  expect(await labels(page)).toEqual(['1', '2', '3'])
+  await expect.poll(() => labels(page)).toEqual(['1', '2', '3'])
 
   await heading(page, 'ROOM 2').click()
   await choose(page, 'Scene number…')
@@ -52,26 +53,29 @@ test('sets, fixes and clears scene numbers from the Format menu', async ({ page 
   await expect(dialog.getByRole('alert')).toContainText('Use up to 8 letters')
   await field.fill('7b')
   await dialog.getByRole('button', { name: 'Save number' }).click()
-  expect(await labels(page)).toEqual(['1', '7B', '8'])
+  await expect.poll(() => labels(page)).toEqual(['1', '7B', '8'])
 
   // Splitting a fixed heading never copies its number.
   await heading(page, 'ROOM 2').click()
   await page.keyboard.press('End')
   for (let step = 0; step < 6; step++) await page.keyboard.press('ArrowLeft')
   await page.keyboard.press('Enter')
-  expect(await labels(page)).toEqual(['1', '7B', '8', '9'])
+  await expect.poll(() => labels(page)).toEqual(['1', '7B', '8', '9'])
 
   await choose(page, 'Renumber scenes')
-  expect(await labels(page)).toEqual(['1', '2', '3', '4'])
+  await expect.poll(() => labels(page)).toEqual(['1', '2', '3', '4'])
+  // The script takes focus back on the next frame; an undo pressed before then would go to the menu button.
+  await expect(script(page)).toBeFocused()
   await page.keyboard.press('Control+z')
-  expect(await labels(page)).toEqual(['1', '7B', '8', '9'])
+  await expect.poll(() => labels(page)).toEqual(['1', '7B', '8', '9'])
 
   await choose(page, 'Keep current scene numbers')
   await heading(page, 'ROOM 1').click()
   await menus(page).getByRole('button', { name: 'Insert', exact: true }).click()
   await menus(page).getByRole('button', { name: 'Scene heading' }).click()
+  await expect(script(page)).toBeFocused()
   await page.keyboard.type('EXT. YARD - NIGHT')
-  expect(await labels(page)).toEqual(['1', '1A', '7B', '8', '9'])
+  await expect.poll(() => labels(page)).toEqual(['1', '1A', '7B', '8', '9'])
 
   await heading(page, 'YARD').click()
   await choose(page, 'Scene number…')
@@ -80,14 +84,14 @@ test('sets, fixes and clears scene numbers from the Format menu', async ({ page 
   await script(page).locator('[data-script-block="scene"]').nth(3).click()
   await choose(page, 'Scene number…')
   await dialog.getByRole('button', { name: 'Number automatically' }).click()
-  expect(await labels(page)).toEqual(['1', '1A', '7B', '7C', '9'])
+  await expect.poll(() => labels(page)).toEqual(['1', '1A', '7B', '7C', '9'])
 
   await page.getByRole('button', { name: 'Document tabs' }).first().click()
   await expect(page.getByRole('region', { name: 'Script headings' }).locator('.outline-order')).toHaveText(['1', '1A', '7B', '7C', '9'])
   await expect(page.getByText('Saved locally')).toBeVisible()
   await page.reload()
   await expect(script(page)).toBeVisible()
-  expect(await labels(page)).toEqual(['1', '1A', '7B', '7C', '9'])
+  await expect.poll(() => labels(page)).toEqual(['1', '1A', '7B', '7C', '9'])
 })
 
 async function openFinalDraft(page: Page, numbers: string[]) {
@@ -108,20 +112,21 @@ async function exportFinalDraft(page: Page) {
 test('keeps Final Draft scene numbers', async ({ page }) => {
   await openFinalDraft(page, ['1', '2', '2A', '3', 'A4'])
   await expect(page.getByRole('alert')).toHaveCount(0)
-  expect(await labels(page)).toEqual(['1', '2', '2A', '3', 'A4'])
+  await expect.poll(() => labels(page)).toEqual(['1', '2', '2A', '3', 'A4'])
   const written = await exportFinalDraft(page)
   expect([...written.matchAll(/Number="([^"]*)"/g)].map(match => match[1])).toEqual(['1', '2', '2A', '3', 'A4'])
 })
 
 test('leaves Final Draft numbers that run in order automatic', async ({ page }) => {
   await openFinalDraft(page, ['1', '2', '3'])
-  expect(await labels(page)).toEqual(['1', '2', '3'])
+  await expect.poll(() => labels(page)).toEqual(['1', '2', '3'])
   await heading(page, 'ROOM 1').click()
   await menus(page).getByRole('button', { name: 'Format', exact: true }).click()
   await expect(menus(page).getByRole('button', { name: 'Renumber scenes' })).toBeDisabled()
   await page.keyboard.press('Escape')
   await menus(page).getByRole('button', { name: 'Insert', exact: true }).click()
   await menus(page).getByRole('button', { name: 'Scene heading' }).click()
+  await expect(script(page)).toBeFocused()
   await page.keyboard.type('EXT. YARD - NIGHT')
-  expect(await labels(page)).toEqual(['1', '2', '3', '4'])
+  await expect.poll(() => labels(page)).toEqual(['1', '2', '3', '4'])
 })

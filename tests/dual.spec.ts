@@ -28,6 +28,8 @@ async function openScript(page: Page, blocks: TestBlock[]) {
 async function choose(page: Page, menu: string, label: string) {
   await menus(page).getByRole('button', { name: menu, exact: true }).click()
   await menus(page).getByRole('button', { name: label, exact: true }).click()
+  // The script takes focus back on the next frame; keys pressed before then would go to the menu button.
+  await expect(script(page)).toBeFocused()
 }
 
 const speeches: TestBlock[] = [
