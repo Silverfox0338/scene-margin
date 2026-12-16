@@ -33,7 +33,6 @@ The strongest candidates for the next releases, roughly in priority order.
 | **Desktop app (Electron)** | One app for Windows, macOS and Linux, with the same fonts and spellcheck everywhere. Until it ships, Scene Margin is Windows-focused. |
 | **Docker deployment** | The easiest way for most people to try and run a self-hosted server. |
 | **Installable app and offline use** | Scripts already save in the browser first, but the app can't open while the server is down. |
-| **Global character renaming** | Rename a character everywhere in a project, cues included. |
 | **Drag-and-drop scene reordering** | Move scenes from the outline instead of cutting and pasting. |
 | **Scene synopsis and status** | Per-scene notes that later scene cards can build on. |
 | **Direct PDF export** | A PDF file without going through the browser's print dialog. |

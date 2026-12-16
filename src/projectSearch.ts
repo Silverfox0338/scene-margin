@@ -1,9 +1,11 @@
+import type { Editor } from '@tiptap/core'
+import { closeHistory } from '@tiptap/pm/history'
 import type { Node as PMNode, Schema } from '@tiptap/pm/model'
 import { Transform } from '@tiptap/pm/transform'
 import { orderedTabs } from './documentTabs'
-import { blocksDoc } from './editor'
+import { blocksDoc, docBlocks } from './editor'
 import type { Block, DocumentTab } from './model'
-import { findMatches, replaceAllIn, type Match } from './search'
+import { findMatches, replaceEach, type TextEdit } from './search'
 
 export type TabMatches = { tab: DocumentTab; count: number }
 
@@ -23,5 +25,25 @@ export function projectMatches(schema: Schema, tabs: DocumentTab[], open: Record
   return orderedTabs(tabs).map(({ tab }) => ({ tab, count: findMatches(open[tab.id] ?? tabDoc(schema, tab.blocks), query, matchCase).length }))
 }
 
-/** Replaces matches in a document that isn't open in an editor, the same way Replace all does in one that is. */
-export const replaceInDoc = (doc: PMNode, matches: Match[], replacement: string) => replaceAllIn(new Transform(doc), matches, replacement).doc
+/**
+ * Changes text in every tab of a project. Tabs open on screen are changed through their editors, as one
+ * step that Undo reverses; the rest are rewritten and returned, to be saved together.
+ */
+export function editTabs(schema: Schema, tabs: DocumentTab[], open: Record<string, Editor>, find: (doc: PMNode) => TextEdit[]) {
+  let count = 0
+  let changed = 0
+  const contents: Record<string, Block[]> = {}
+  for (const { tab } of orderedTabs(tabs)) {
+    const live = open[tab.id]?.isDestroyed === false ? open[tab.id] : undefined
+    const source = live ? live.state.doc : tabDoc(schema, tab.blocks)
+    const edits = find(source)
+    if (!edits.length) continue
+    count += edits.length
+    changed++
+    if (live) {
+      live.view.dispatch(replaceEach(closeHistory(live.state.tr), edits))
+      live.view.dispatch(closeHistory(live.state.tr))
+    } else contents[tab.id] = docBlocks(replaceEach(new Transform(source), edits).doc)
+  }
+  return { count, tabs: changed, contents }
+}

@@ -63,20 +63,24 @@ export function scrollToMatch(editor: Editor, match: Match) {
   }
 }
 
+export type TextEdit = Match & { text: string }
+
 /**
- * Puts the replacement over every match, last first so earlier positions stay put. The new text takes the
+ * Puts new text over each range, last first so earlier positions stay put. The new text takes the
  * formatting of the text it replaces, comment anchors included, so a renamed word keeps its comment.
  */
-export function replaceAllIn(change: Transform, matches: Match[], replacement: string) {
+export function replaceEach<T extends Transform>(change: T, edits: TextEdit[]): T {
   const { schema } = change.doc.type
-  for (const { from, to } of [...matches].sort((a, b) => b.from - a.from)) {
+  for (const { from, to, text } of [...edits].sort((a, b) => b.from - a.from)) {
     const $from = change.doc.resolve(from)
     const marks = $from.nodeAfter?.marks ?? $from.marks()
-    if (replacement) change.replaceWith(from, to, schema.text(replacement, marks))
+    if (text) change.replaceWith(from, to, schema.text(text, marks))
     else change.delete(from, to)
   }
   return change
 }
+
+export const replaceAllIn = (change: Transform, matches: Match[], replacement: string) => replaceEach(change, matches.map(match => ({ ...match, text: replacement })))
 
 export function replaceMatches(editor: Editor, matches: Match[], replacement: string) {
   if (!matches.length) return

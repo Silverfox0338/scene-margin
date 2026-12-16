@@ -5,6 +5,7 @@ All notable changes to Scene Margin are listed here. Versions follow [semantic v
 ## Unreleased
 
 - **Project-wide search and replace.** The find bar's new **All tabs** option searches every tab in a project. It counts matches across tabs, steps from one tab into the next, lists the tabs that have matches, and replaces in all of them after a confirmation.
+- **Rename character.** **Edit → Rename character…** renames a character's cues in every tab, keeping extensions such as (V.O.), and optionally the name wherever else it's written, matching the capitals used there.
 - **Replace keeps comments.** Replaced text now keeps any comment it was anchored to, as well as its formatting.
 
 ## 1.0.0 (2026-12-15)

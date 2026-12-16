@@ -3,10 +3,8 @@ import type { Editor } from '@tiptap/core'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import { ChevronDown, ChevronUp, X } from 'lucide-react'
 import { Confirm } from './dialogs'
-import { orderedTabs } from './documentTabs'
-import { docBlocks } from './editor'
 import type { Block, Draft } from './model'
-import { projectMatches, replaceInDoc, tabDoc } from './projectSearch'
+import { editTabs, projectMatches } from './projectSearch'
 import { findMatches, highlightMatches, replaceMatches, scrollToMatch } from './search'
 
 type Mode = 'find' | 'replace'
@@ -102,23 +100,11 @@ export function FindBar({ editor, mode, field, onMode, onClose, draft, tabId, op
   }
 
   function replaceEverywhere() {
-    let count = 0
-    let tabs = 0
-    const contents: Record<string, Block[]> = {}
-    for (const { tab } of orderedTabs(draft.tabs)) {
-      const live = open[tab.id]?.isDestroyed === false ? open[tab.id] : undefined
-      const source = live ? live.state.doc : tabDoc(editor.schema, tab.blocks)
-      const targets = findMatches(source, query, matchCase)
-      if (!targets.length) continue
-      count += targets.length
-      tabs++
-      if (live) replaceMatches(live, targets, replacement)
-      else contents[tab.id] = docBlocks(replaceInDoc(source, targets, replacement))
-    }
-    if (Object.keys(contents).length) onTabContents(contents)
+    const done = editTabs(editor.schema, draft.tabs, open, doc => findMatches(doc, query, matchCase).map(match => ({ ...match, text: replacement })))
+    if (Object.keys(done.contents).length) onTabContents(done.contents)
     setIndex(0)
     setConfirming(false)
-    setLastEdit(`Replaced ${plural(count, 'match')} in ${tabs} ${tabs === 1 ? 'tab' : 'tabs'}`)
+    setLastEdit(`Replaced ${plural(done.count, 'match')} in ${done.tabs} ${done.tabs === 1 ? 'tab' : 'tabs'}`)
     field.current?.focus()
   }
 

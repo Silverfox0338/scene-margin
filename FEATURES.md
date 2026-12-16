@@ -47,6 +47,7 @@ A new script starts from a formatted draft for its type:
 - **Comments.** Comment on any text, and resolve comments when they're dealt with.
 - **Proofreading.** The browser's dictionary, plus checks for repeated words and spacing.
 - **Find and Replace**, in the open tab or across the whole project. Tick **All tabs** to count matches in every tab, step from one tab's matches into the next, jump to a tab from the list of tabs with matches, and replace everywhere at once. Replaced text keeps its formatting and comments. Undo reverses a replacement in the tabs open on screen.
+- **Rename character.** **Edit → Rename character…** renames someone in every tab. Their cues change and keep extensions such as (V.O.) and (CONT'D), and the name can change in action, dialogue and headings too, in capitals or with a capital first letter to match each place it was written. The dialog counts the changes first, warns before joining two characters, and starts from the cue at the cursor.
 
 Freeform scripts skip the element rules, apart from Tab.
 

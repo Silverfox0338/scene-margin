@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { flushSync } from 'react-dom'
 import { useEditorState } from '@tiptap/react'
+import type { Node as PMNode } from '@tiptap/pm/model'
 import { History, Info, AlignCenter, AlignJustify, AlignLeft, AlignRight, ArrowDownToLine, ArrowDownRight, AudioLines, Bold, Braces, Captions, Check, ChevronDown, CircleAlert, Clapperboard, Columns2, Command as CommandIcon, FilePenLine, FileText, Film, FolderOpen, Hash, Highlighter, ImagePlus, Italic, Keyboard, ListChecks, Maximize, MessageSquare, Minimize, PanelLeft, PanelRight, Plus, Printer, Puzzle, Redo2, Ruler, Search, Strikethrough, Table, Underline, Undo2, UserRound, X } from 'lucide-react'
 import type { ExtraWords } from './autocomplete'
 import { Dialog, FormatIcon } from './dialogs'
@@ -26,6 +27,9 @@ import { EditorMenu, type MenuAction } from './EditorMenu'
 import { EditorToolbar, zoomOptions } from './EditorToolbar'
 import { CommentsPanel } from './CommentsPanel'
 import { FindBar } from './FindBar'
+import { RenameCharacter } from './RenameCharacter'
+import { cueKinds, cueName, renameEdits } from './characters'
+import { editTabs, tabDoc } from './projectSearch'
 import { clearFormatting, removeCommentAnchor, revealComment } from './editorActions'
 import { alignments, blockNames, textFormats, type Block, type DocumentTab, type Draft, type ScriptComment } from './model'
 import { PluginDialogs, PluginToolsPanel, snippetsFor } from './PluginTools'
@@ -99,6 +103,8 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
   const [share, setShare] = useState(.5)
   const editor = reports[active]?.editor ?? null
   const pageStarts = reports[active]?.starts ?? []
+  /** The editors of the tabs on screen, by tab, so project-wide changes to them can be undone. */
+  const openEditors = Object.fromEntries(panes.flatMap(({ slot, tab: shown }) => reports[slot] ? [[shown.id, reports[slot].editor]] : []))
   const editorState = useEditorState({ editor, selector: ({ editor }) => editor && ({
     index: editor.state.selection.$from.index(0), position: editor.state.selection.from, kind: editor.state.selection.$from.parent.attrs.kind,
     heading: editor.state.selection.$from.depth === 1 && !!editor.state.selection.$from.parent.textContent.trim(),
@@ -131,10 +137,13 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
   const [pendingExport, setPendingExport] = useState<{ format: string; losses: ExportLoss[]; run: () => void }>()
   const [sceneDialog, setSceneDialog] = useState<{ index: number; heading: string; label: string; fixed: boolean; others: string[] }>()
   const [searchMode, setSearchMode] = useState<'find' | 'replace'>()
+  const [renaming, setRenaming] = useState<{ docs: PMNode[]; initial?: string }>()
   const searchField = useRef<HTMLInputElement>(null)
   const { kinds, format } = draft.template
   /** Scripts with character names and dialogue can put two speeches side by side. */
   const speaks = kinds.includes('character') && kinds.includes('dialogue')
+  /** Scripts with character or speaker cues can rename who speaks. */
+  const hasCues = kinds.some(item => cueKinds.includes(item))
   const comments = tab.comments ?? []
   const imageSize = draft.tabs.reduce((total, item) => total + item.blocks.reduce((size, block) => size + (block.image?.src.length ?? 0), 0), 0)
   const kind = editorState?.kind ?? kinds[0]
@@ -260,6 +269,19 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
     selectTab(id)
     target?.commands.focus(undefined, { scrollIntoView: false })
   }
+  function openRename() {
+    if (!editor) return
+    const { parent } = editor.state.selection.$from
+    const initial = cueKinds.includes(parent.attrs.kind) ? cueName(parent.textContent).name.toUpperCase() : undefined
+    setRenaming({ initial, docs: orderedTabs(draft.tabs).map(({ tab: item }) => openEditors[item.id]?.state.doc ?? tabDoc(editor.schema, item.blocks)) })
+  }
+  function renameCharacter(from: string, to: string, mentions: boolean) {
+    if (!editor) return
+    const done = editTabs(editor.schema, draft.tabs, openEditors, doc => renameEdits(doc, from, to, mentions))
+    if (Object.keys(done.contents).length) onTabContents(done.contents)
+    setRenaming(undefined)
+    editor.commands.focus(undefined, { scrollIntoView: false })
+  }
   /** Goes to a tab that holds search matches, keeping Find open. */
   function searchTab(id: string) {
     if (id === tab.id) return
@@ -359,6 +381,7 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
             { label: 'Select all', shortcut: isMac ? '⌘ A' : 'Ctrl A', run: () => { editor?.chain().focus().selectAll().run() } },
             { label: 'Find…', icon: <Search size={16} />, shortcut: `${modifier} F`, run: () => openSearch('find') },
             { label: 'Find and replace…', shortcut: isMac ? '⌥ ⌘ F' : 'Ctrl H', run: () => openSearch('replace') },
+            ...(hasCues ? [{ label: 'Rename character…', icon: <UserRound size={16} />, run: openRename }] : []),
             ...apart(commandItems('edit')),
           ]} />
           <EditorMenu label="Insert" items={[...kinds.map(item => {
@@ -425,11 +448,11 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
     {editor && <EditorToolbar key={`${active}:${tab.id}`} split={!!other} onSplit={toggleSplit} editor={editor} kinds={kinds} hidden={focus} onZoom={setZoom}
       outline={outlineOpen} tools={panelOpen} search={!!searchMode} onOutline={toggleOutline}
       onTools={() => togglePanel()} onSearch={() => searchMode ? closeSearch() : openSearch('find')}
-      extraCommands={tools.enabled.flatMap(plugin => plugin.commands.filter(command => command.menu && suits(command, format)).map(command => ({ name: command.label, keywords: plugin.name, run: () => tools.run(plugin, command) })))}
+      extraCommands={[...(hasCues ? [{ name: 'Rename character', keywords: 'replace name everywhere', run: openRename }] : []), ...tools.enabled.flatMap(plugin => plugin.commands.filter(command => command.menu && suits(command, format)).map(command => ({ name: command.label, keywords: plugin.name, run: () => tools.run(plugin, command) })))]}
       onPrint={() => printDocument()} onComments={() => openPanel('comments')} imageSize={imageSize} commentCount={comments.length}
       onAddComment={(comment, blocks) => { onComments(tab.id, [...comments, comment], blocks); openPanel('comments') }} />}
     {searchMode && editor && <FindBar editor={editor} mode={searchMode} field={searchField} onMode={setSearchMode} onClose={closeSearch}
-      draft={draft} tabId={tab.id} open={Object.fromEntries(panes.flatMap(({ slot, tab: shown }) => reports[slot] ? [[shown.id, reports[slot].editor]] : []))}
+      draft={draft} tabId={tab.id} open={openEditors}
       onGoToTab={searchTab} onTabContents={onTabContents} />}
     {drawer && <button className="drawer-backdrop" aria-label="Close sidebar" onClick={closeDrawers} />}
     {outlineOpen && <DocumentSidebar draft={draft} tab={tab} beside={other} onOpenBeside={openBeside} index={editorState?.index} onChange={onTabs} onSelect={goToTab} onClose={() => setOutlineOpen(false)} onJump={index => {
@@ -488,6 +511,7 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
       <div className="dialog-actions"><button className="button quiet" autoFocus onClick={() => setPendingExport(undefined)}>Cancel</button>
         <button className="button primary" onClick={() => { pendingExport.run(); setPendingExport(undefined) }}>Export anyway</button></div>
     </Dialog>}
+    {renaming && <RenameCharacter {...renaming} onClose={() => setRenaming(undefined)} onRename={renameCharacter} />}
     {sceneDialog && <SceneNumberDialog {...sceneDialog} onClose={() => setSceneDialog(undefined)} onSave={number => {
       if (editor) setSceneNumbers(editor, new Map([[sceneDialog.index, number]]))
       setSceneDialog(undefined)
