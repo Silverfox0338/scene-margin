@@ -65,6 +65,11 @@
 .match-count { flex: none; padding-right: 8px; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .find-options { gap: 8px; color: var(--muted); font-size: 12px; }
 .find-options label { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+.find-results { display: flex; flex: 1 1 100%; flex-wrap: wrap; justify-content: flex-end; gap: 4px; font-size: 12px; }
+.find-result { min-height: 24px; max-width: 220px; overflow: hidden; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--chrome); color: var(--ink); text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.find-result span { color: var(--muted); }
+.find-result:hover { border-color: var(--line-strong); }
+.find-result[aria-pressed="true"] { border-color: var(--accent); background: var(--selected); color: var(--accent-ink); }
 
 /* Side panels */
 .outline-panel, .tools-panel { min-width: 0; overflow: auto; background: var(--chrome); scrollbar-color: var(--line-strong) transparent; scrollbar-width: thin; }
@@ -293,6 +298,7 @@
   .element-select select { width: 124px; }
   .writer { padding: 12px 8px 24px; }
   .find-row { flex: 1 1 100%; }
+  .find-results { justify-content: flex-start; }
   .statusbar { gap: 8px; padding-inline: 9px; }
   .document-status { gap: 10px; }
   .status-tab { max-width: 100px; }

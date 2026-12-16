@@ -2,6 +2,7 @@ import { Extension, type Editor } from '@tiptap/core'
 import { closeHistory } from '@tiptap/pm/history'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state'
+import type { Transform } from '@tiptap/pm/transform'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 
 export type Match = { from: number; to: number }
@@ -62,10 +63,25 @@ export function scrollToMatch(editor: Editor, match: Match) {
   }
 }
 
+/**
+ * Puts the replacement over every match, last first so earlier positions stay put. The new text takes the
+ * formatting of the text it replaces, comment anchors included, so a renamed word keeps its comment.
+ */
+export function replaceAllIn(change: Transform, matches: Match[], replacement: string) {
+  const { schema } = change.doc.type
+  for (const { from, to } of [...matches].sort((a, b) => b.from - a.from)) {
+    const $from = change.doc.resolve(from)
+    const marks = $from.nodeAfter?.marks ?? $from.marks()
+    if (replacement) change.replaceWith(from, to, schema.text(replacement, marks))
+    else change.delete(from, to)
+  }
+  return change
+}
+
 export function replaceMatches(editor: Editor, matches: Match[], replacement: string) {
   if (!matches.length) return
   const change = closeHistory(editor.state.tr)
-  for (const { from, to } of [...matches].reverse()) change.insertText(replacement, from, to)
+  replaceAllIn(change, matches, replacement)
   editor.view.dispatch(change)
   editor.view.dispatch(closeHistory(editor.state.tr))
 }

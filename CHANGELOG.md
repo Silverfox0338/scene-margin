@@ -2,6 +2,11 @@
 
 All notable changes to Scene Margin are listed here. Versions follow [semantic versioning](https://semver.org/).
 
+## Unreleased
+
+- **Project-wide search and replace.** The find bar's new **All tabs** option searches every tab in a project. It counts matches across tabs, steps from one tab into the next, lists the tabs that have matches, and replaces in all of them after a confirmation.
+- **Replace keeps comments.** Replaced text now keeps any comment it was anchored to, as well as its formatting.
+
 ## 1.0.0 (2026-12-15)
 
 The first public release. It is Windows-focused: built and tested on Windows in Edge and Chromium, with the server also tested on Linux. A desktop app built with Electron is planned for other platforms.

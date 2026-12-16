@@ -82,11 +82,11 @@ function DocumentTitle({ name, onRename }: { name: string; onRename: (name: stri
   </h1>
 }
 
-export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRename, onTabs, onSelectTab, onComments, onProject, ...nav }: Nav & {
+export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRename, onTabs, onTabContents, onSelectTab, onComments, onProject, ...nav }: Nav & {
   draft: Draft; tab: DocumentTab; split?: SplitView; status: SaveStatus; plugins: Installed[]; host: PluginHost;
   onEdit: (tabId: string, blocks: Block[]) => void; onRename: (name: string) => void;
   onProject: (changes: Partial<Draft>) => void;
-  onTabs: (tabs: DocumentTab[]) => void; onSelectTab: (id: string, split?: SplitView) => void;
+  onTabs: (tabs: DocumentTab[]) => void; onTabContents: (contents: Record<string, Block[]>) => void; onSelectTab: (id: string, split?: SplitView) => void;
   onComments: (tabId: string, comments: ScriptComment[], blocks?: Block[]) => void;
 }) {
   const server = useServer()
@@ -260,6 +260,11 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
     selectTab(id)
     target?.commands.focus(undefined, { scrollIntoView: false })
   }
+  /** Goes to a tab that holds search matches, keeping Find open. */
+  function searchTab(id: string) {
+    if (id === tab.id) return
+    onSelectTab(id, id === other?.id ? { active: active ? 0 : 1, other: tab.id } : undefined)
+  }
   function openBeside(id: string) { selectTab(id, { active: active ? 0 : 1, other: tab.id }) }
   function closePane(slot: 0 | 1) {
     if (!other) return
@@ -423,7 +428,9 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
       extraCommands={tools.enabled.flatMap(plugin => plugin.commands.filter(command => command.menu && suits(command, format)).map(command => ({ name: command.label, keywords: plugin.name, run: () => tools.run(plugin, command) })))}
       onPrint={() => printDocument()} onComments={() => openPanel('comments')} imageSize={imageSize} commentCount={comments.length}
       onAddComment={(comment, blocks) => { onComments(tab.id, [...comments, comment], blocks); openPanel('comments') }} />}
-    {searchMode && editor && <FindBar key={active} editor={editor} mode={searchMode} field={searchField} onMode={setSearchMode} onClose={closeSearch} />}
+    {searchMode && editor && <FindBar editor={editor} mode={searchMode} field={searchField} onMode={setSearchMode} onClose={closeSearch}
+      draft={draft} tabId={tab.id} open={Object.fromEntries(panes.flatMap(({ slot, tab: shown }) => reports[slot] ? [[shown.id, reports[slot].editor]] : []))}
+      onGoToTab={searchTab} onTabContents={onTabContents} />}
     {drawer && <button className="drawer-backdrop" aria-label="Close sidebar" onClick={closeDrawers} />}
     {outlineOpen && <DocumentSidebar draft={draft} tab={tab} beside={other} onOpenBeside={openBeside} index={editorState?.index} onChange={onTabs} onSelect={goToTab} onClose={() => setOutlineOpen(false)} onJump={index => {
       closeOnPhone()

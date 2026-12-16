@@ -272,6 +272,12 @@ export function editorBlocks(editor: Editor): Block[] {
   return readBlocks(editor.state.doc)
 }
 
+/** The blocks of a script document that isn't open in an editor. */
+export const docBlocks = (doc: PMNode): Block[] => readBlocks(doc)
+
+/** A script document for blocks, without opening them in an editor. */
+export const blocksDoc = (schema: Schema, blocks: Block[]): PMNode => schema.nodeFromJSON(scriptJSON(blocks))
+
 function readTable(table: PMNode): Block {
   const rows: CellContent[][] = []
   table.forEach(row => {

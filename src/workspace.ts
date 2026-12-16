@@ -223,6 +223,12 @@ export function useWorkspace() {
     if (current?.tabs.some(tab => tab.id === tabId)) save({ ...current, tabs: current.tabs.map(tab => tab.id === tabId ? { ...tab, blocks } : tab) })
   }
 
+  /** Saves new text for several tabs at once, such as after Replace all across a project. */
+  function updateTabContents(id: string, contents: Record<string, Block[]>) {
+    const current = draftList.current.find(item => item.id === id)
+    if (current?.tabs.some(tab => contents[tab.id])) save({ ...current, tabs: current.tabs.map(tab => contents[tab.id] ? { ...tab, blocks: contents[tab.id] } : tab) })
+  }
+
   function updateComments(id: string, tabId: string, comments: ScriptComment[], blocks?: Block[]) {
     const current = draftList.current.find(item => item.id === id)
     if (current?.tabs.some(tab => tab.id === tabId)) save({ ...current, tabs: current.tabs.map(tab => tab.id === tabId
@@ -311,5 +317,5 @@ export function useWorkspace() {
 
   const statusFor = (id: string): SaveStatus => statuses[id] ?? { type: 'saved', message: 'Saved locally' }
   const theme = findTheme(plugins, preferences.themeId)
-  return { drafts, reloads, statusFor, plugins, preferences, theme, ready, notice, setNotice, changePreference, open, add, update, updateTab, updateTabs, updateComments, selectTab, deleteDraft, savePlugin, deletePlugin, pluginData, readData, changeSettings, storePluginData }
+  return { drafts, reloads, statusFor, plugins, preferences, theme, ready, notice, setNotice, changePreference, open, add, update, updateTab, updateTabs, updateTabContents, updateComments, selectTab, deleteDraft, savePlugin, deletePlugin, pluginData, readData, changeSettings, storePluginData }
 }
