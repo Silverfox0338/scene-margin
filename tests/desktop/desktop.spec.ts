@@ -84,3 +84,26 @@ test('has no menu bar on Windows and Linux, and keeps its settings in the Storag
   await expect(dialog).toBeHidden()
   await app.close()
 })
+
+test('saves a PDF straight to a file, and adds words to the script dictionary', async () => {
+  const { app, page } = await launch('offline')
+  await importScript(app, 'Paper Test')
+  // The save dialog is the system's own, so the test answers it.
+  const target = join(home, 'Paper Test.pdf')
+  await app.evaluate(({ dialog }, path) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath: path }) }, target)
+  await page.getByRole('button', { name: 'Export', exact: true }).click()
+  await page.getByRole('button', { name: 'PDF', exact: true }).click()
+  await expect.poll(() => existsSync(target)).toBe(true)
+  const pdf = readFileSync(target)
+  expect(pdf.subarray(0, 5).toString()).toBe('%PDF-')
+  // US Letter, as the script's page setup says.
+  expect(pdf.toString('latin1')).toMatch(/\/MediaBox \[0 0 612 792\]/)
+
+  // "Add to dictionary" in the right-click menu adds to the script's own list.
+  await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].webContents.send('spelling:add', 'Zorblax') })
+  await expect(page.locator('[spellcheck="false"]')).toHaveCount(0)
+  await page.getByRole('button', { name: 'More formatting tools', exact: true }).click()
+  await page.getByRole('button', { name: 'Spelling and grammar', exact: true }).click()
+  await expect(page.getByRole('list', { name: 'Words to accept' })).toHaveText('Zorblax')
+  await app.close()
+})

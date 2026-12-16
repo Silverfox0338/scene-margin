@@ -20,4 +20,12 @@ contextBridge.exposeInMainWorld('sceneMarginDesktop', {
   changeFolder: () => ask('desktop:change-folder'),
   readDrafts: () => ask('drafts:read'),
   writeDraft: (id, expected, draft) => ask('drafts:write', id, expected, draft),
+  /** Asks where to save, then saves the page as printed. Resolves false when cancelled. */
+  savePdf: name => ask('desktop:save-pdf', name),
+  /** Calls back with each word chosen from "Add to dictionary" in the right-click menu. Returns a function that stops it. */
+  onAddWord: callback => {
+    const listener = (_event, word) => { if (typeof word === 'string') callback(word) }
+    ipcRenderer.on('spelling:add', listener)
+    return () => { ipcRenderer.removeListener('spelling:add', listener) }
+  },
 })

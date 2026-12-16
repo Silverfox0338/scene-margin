@@ -3,6 +3,7 @@
 // server also runs, privately, for version history, the trash and daily snapshots.
 import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, shell, utilityProcess } from 'electron'
 import { randomBytes } from 'node:crypto'
+import { writeFile } from 'node:fs/promises'
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, extname, join, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -113,6 +114,7 @@ ipcMain.handle('desktop:show-folder', async event => {
   const problem = await shell.openPath(settings.folder)
   return problem ? { error: problem } : {}
 })
+ipcMain.handle('desktop:save-pdf', (event, name) => fromApp(event) ? answer(savePdf(event.sender, name)) : { error: 'Not allowed.' })
 ipcMain.handle('desktop:change-folder', event => fromApp(event) ? answer(changeFolder()) : { error: 'Not allowed.' })
 ipcMain.handle('drafts:read', event => fromApp(event) ? answer(scripts.read()) : { error: 'Not allowed.' })
 ipcMain.handle('drafts:write', (event, id, expected, draft) => fromApp(event) ? answer(scripts.write(id, expected, draft)) : { error: 'Not allowed.' })
@@ -236,13 +238,29 @@ function openWindow() {
   void window.loadURL(`${origin}/`)
 }
 
+/** Saves what the page would print as a PDF, at the paper size and margins the script sets. */
+async function savePdf(contents, name) {
+  const base = (typeof name === 'string' ? name : '').replace(/[<>:"/\\|?*\x00-\x1f]/g, '-').replace(/[. ]+$/, '').slice(0, 100) || 'Script'
+  const window = BrowserWindow.fromWebContents(contents)
+  const choice = await dialog.showSaveDialog(window, {
+    title: 'Save as PDF', defaultPath: join(lastPdfFolder ?? app.getPath('documents'), `${base}.pdf`), filters: [{ name: 'PDF', extensions: ['pdf'] }],
+  })
+  if (choice.canceled || !choice.filePath) return false
+  const pdf = await contents.printToPDF({ preferCSSPageSize: true, printBackground: true, generateDocumentOutline: true })
+  await writeFile(choice.filePath, pdf)
+  lastPdfFolder = dirname(choice.filePath)
+  return true
+}
+let lastPdfFolder
+
 /** Spelling suggestions and the usual editing commands, which a browser gives on its own but Electron leaves to the app. */
 function showContextMenu(target, params) {
   const items = []
   if (params.misspelledWord) {
     for (const suggestion of params.dictionarySuggestions.slice(0, 6)) items.push({ label: suggestion, click: () => target.webContents.replaceMisspelling(suggestion) })
     if (!params.dictionarySuggestions.length) items.push({ label: 'No suggestions', enabled: false })
-    items.push({ label: 'Add to dictionary', click: () => target.webContents.session.addWordToSpellCheckerDictionary(params.misspelledWord) }, { type: 'separator' })
+    // Into the script's own list, which travels with it in backups and to other computers.
+    items.push({ label: 'Add to dictionary', click: () => target.webContents.send('spelling:add', params.misspelledWord) }, { type: 'separator' })
   }
   if (params.isEditable) items.push({ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { type: 'separator' }, { role: 'selectAll' })
   else if (params.selectionText.trim()) items.push({ role: 'copy' })

@@ -14,5 +14,9 @@ interface Window {
     changeFolder: () => Promise<boolean>;
     readDrafts: () => Promise<unknown[]>;
     writeDraft: (id: string, expected: string | null, draft?: unknown) => Promise<void>;
+    /** Words chosen from "Add to dictionary" in the right-click menu. Returns a function that stops listening. */
+    onAddWord: (callback: (word: string) => void) => () => void;
+    /** Asks where to save, then saves the page as printed. False when the person cancels. */
+    savePdf: (name: string) => Promise<boolean>;
   };
 }

@@ -144,3 +144,9 @@ function App() {
 }
 
 createRoot(document.getElementById('root')!).render(<App />)
+
+// Lets the app open while its server is down. Browsers allow this only over HTTPS or on this computer, and the
+// desktop app needs none, since it has its own copy.
+if ('serviceWorker' in navigator && import.meta.env.PROD && !window.sceneMarginDesktop && /^https?:$/.test(location.protocol)) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => { /* It opens online as before. */ }) })
+}

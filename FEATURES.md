@@ -34,6 +34,7 @@ A new script starts from a formatted draft for its type:
 - **Real pages.** Film and television scripts use 12-point Courier, and the page breaks on screen are the ones that print.
 - **Screenplay pagination.** Headings and character names stay with what follows, and dialogue split across pages gets (MORE) and (CONT'D).
 - **Continuous view.** **View → Continuous** shows one long sheet. Phones use it by default.
+- **Typewriter scrolling.** **View → Typewriter scrolling** keeps the line you're typing at the same height on screen, and moves the page instead. Clicking somewhere leaves the page where it is.
 - **Page setup.** Set paper, margins, header, page numbers, scene numbers and the title page in the **Page** panel, or drag the margin handles on the rulers. The handles also move with the arrow keys.
 - **Scene numbers.** Scenes number themselves. To fix one, such as 12A, use **Format → Scene number…**. **Keep current scene numbers** fixes them all, so scenes added between fixed ones take letters (12A, 12B) and a scene before scene 1 becomes A1. **Renumber scenes** frees them again. The outline, print, Final Draft and Fountain all use the same numbers.
 
@@ -46,6 +47,7 @@ A new script starts from a formatted draft for its type:
 - **Tables.** **Insert → Table** or the **Table** button. Cells hold ordinary script text, so formatting, lists, comments and Find work inside them. Tab moves to the next cell and adds a row at the end. Drag column lines to resize, and drag across cells to format or merge them. Long tables divide between rows.
 - **Comments.** Comment on any text, and resolve comments when they're dealt with.
 - **Proofreading.** The browser's dictionary, plus checks for repeated words and spacing.
+- **Custom dictionary.** Character names are never marked as misspelled. Add other words, such as invented places, under **Words to accept** in **Spelling and grammar**, or with **Add to dictionary** in the desktop app's right-click menu. The list is saved with the script, so it goes into backups and to your other devices.
 - **Find and Replace**, in the open tab or across the whole project. Tick **All tabs** to count matches in every tab, step from one tab's matches into the next, jump to a tab from the list of tabs with matches, and replace everywhere at once. Replaced text keeps its formatting and comments. Undo reverses a replacement in the tabs open on screen.
 - **Rename character.** **Edit → Rename character…** renames someone in every tab. Their cues change and keep extensions such as (V.O.) and (CONT'D), and the name can change in action, dialogue and headings too, in capitals or with a capital first letter to match each place it was written. The dialog counts the changes first, warns before joining two characters, and starts from the cue at the cursor.
 
@@ -76,7 +78,7 @@ Freeform scripts skip the element rules, apart from Tab.
 | Word (`.docx`) | Yes | Yes | Export lays the script out as it looks in Scene Margin: one Word style per element (Scene heading, Character, Dialogue and so on), the page size, margins and page numbers, the title page, scene numbers in the margin, dual dialogue side by side, tables, lists, images and links. Several tabs each start a new page under their name. Comments, synopses and statuses are left out. A Word file Scene Margin exported imports back as the same script. Other Word files import as an editable Freeform script with headings, emphasis, colors, highlights, lists, alignment, indents, tables, links and pictures. |
 | Fountain | Yes | Yes | With the included Fountain plugin. Keeps scene numbers and dual dialogue. |
 | Plain text | No | Yes | Script text only. Dual dialogue is written one speech after the other. |
-| Print / PDF | No | Yes | Through the browser's print dialog, with formatting kept. |
+| Print / PDF | No | Yes | Through the browser's print dialog, with formatting kept. The desktop app also has **Export → PDF**, which saves the file straight away. |
 | Scene Margin backup | Yes | Yes | The whole project, with comments and images. Older single-script backups still restore. |
 
 Exports can cover the active tab or all tabs. Before a Final Draft or plain text export drops anything, such as tables, images, links or a comment's resolved state, Scene Margin lists what will be lost and waits for **Export anyway**.
@@ -115,6 +117,8 @@ Anyone can write and sell their own plugins. See the [author guide](public/plugi
 - **Passphrase sign-in.** One passphrase protects the server, and signed-in browsers stay signed in.
 - **HTTPS.** Use your own certificate, which is reloaded when renewed, or run behind Caddy or nginx.
 - **Daily snapshots**, plus copies to external folders such as a USB drive or NAS, checked after every copy.
+- **Backup checks.** At start and then weekly, the server opens every snapshot and copy and reads each script in it, as a restore would, and logs any that couldn't be restored.
+- **Opens offline.** Once a browser has opened the site, it keeps a copy of the app, so Scene Margin still opens while the server is down or the device is offline. Scripts saved meanwhile reach the server when it's back. Over HTTPS, or on the same computer, browsers can also install it as an app.
 - **DNS rebinding protection**, with `--allow-host` for your own domain names.
 
 Setup for all of these is in the [README](README.md#self-hosting).

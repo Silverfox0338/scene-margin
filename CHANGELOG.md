@@ -4,6 +4,11 @@ All notable changes to Scene Margin are listed here. Versions follow [semantic v
 
 ## Unreleased
 
+- **Custom dictionary.** Spell check no longer marks character names, and **Spelling and grammar** has a list of other words to accept, saved with each script. In the desktop app, **Add to dictionary** in the right-click menu adds to that list.
+- **Typewriter scrolling.** **View → Typewriter scrolling** keeps the line being typed at the same height on screen.
+- **Opens offline, and installable.** The site keeps a copy of itself in the browser, so it opens while the server is down, and browsers can install it as an app over HTTPS.
+- **Direct PDF export.** The desktop app's **Export → PDF** saves a PDF without the print dialog.
+- **Backup checks.** The server confirms at start and every 7 days that each snapshot and backup copy can be restored, and logs any that can't. Set the interval with `--check-backups-days`.
 - **Word export.** **Export → Word (.docx)** writes the script laid out as it looks in Scene Margin, with a Word style for each element, the page setup and page numbers, the title page, scene numbers, dual dialogue, tables, lists, images and links. Exported files import back as the same script, tabs included.
 - **Better Word import.** Links and pictures in Word files now come in too.
 - **Scene synopsis and status.** Headings can carry a synopsis and a status, shown in the outline and kept when a scene moves. Final Draft import and export keep scene synopses as scene summaries, and the export check says when statuses or other synopses will be left out.

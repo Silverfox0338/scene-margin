@@ -337,3 +337,4 @@
 .version-preview { max-height: 55vh; padding: 24px; overflow: auto; border: 1px solid var(--paper-line); border-radius: 6px; background: var(--paper); color: var(--paper-ink); }
 .version-preview section + section { margin-top: 32px; }
 .version-preview h3 { margin-bottom: 14px; font-size: 13px; }
+.typewriter-space { height: 55vh; }

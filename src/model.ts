@@ -47,7 +47,9 @@ export type Template = {
 }
 export type DocumentTab = { id: string; name: string; parentId: string | null; blocks: Block[]; comments?: ScriptComment[] }
 export type Draft = { id: string; name: string; template: Template; tabs: DocumentTab[]; updatedAt: number; revision?: string;
-  page?: PageSetup; titlePage?: TitlePage; sceneNumbers?: boolean }
+  page?: PageSetup; titlePage?: TitlePage; sceneNumbers?: boolean;
+  /** Words spell check should accept in this script, such as invented names. */
+  dictionary?: string[] }
 export type LegacyDraft = Omit<Draft, 'tabs'> & { blocks: Block[] }
 
 export const formats: Format[] = ['film', 'tv', 'stage', 'podcast', 'video', 'game', 'freeform']

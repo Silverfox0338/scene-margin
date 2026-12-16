@@ -36,7 +36,7 @@ Pick a project type and Scene Margin sets up a formatted draft, with real pages 
 - **Fast typing.** Enter and Tab move between elements, with autocomplete for characters and places.
 - **Final Draft, Fountain and Word.** Import and export Final Draft, Fountain and Word, with a warning before an export drops anything.
 - **Projects with tabs.** Nested tabs, side-by-side editing, comments, tables and images.
-- **Hard to lose work.** Version history, a 30-day trash, conflict copies and daily backups to other drives.
+- **Hard to lose work.** Version history, a 30-day trash, conflict copies, daily backups to other drives that are checked regularly, and an app that opens even when the server is down.
 - **Plugins.** Sandboxed, permission-based, and yours to write or sell.
 
 See **[FEATURES.md](FEATURES.md)** for the full list.
@@ -75,6 +75,8 @@ On first launch it asks two things:
 
 Either way, each script is saved as its own `.scenemargin.json` file in that folder, in the same format as a downloaded backup, so you can copy one to another computer and import it. A deleted script goes to the computer's own trash. In local server mode, the server keeps its data in a `Scene Margin server` folder beside the scripts.
 
+**Export → PDF** saves a PDF straight to a file, at the script's paper size and margins, without the print dialog.
+
 **Storage**, at the top of the scripts page, switches between the two and shows where your scripts are. **Change folder…** there copies your scripts to another folder or switches to one you used before. On macOS the same settings are also in the File menu. Plugins and preferences are kept by the app itself, not in the scripts folder.
 
 `npm run desktop:package` builds an installer for the platform you run it on into `release/desktop/`: an NSIS installer on Windows, a DMG on macOS, and an AppImage and .deb on Linux. The desktop app has only been tested on Windows so far.
@@ -108,6 +110,7 @@ node server/server.mjs --backup-dir /mnt/usb/scenemargin --backup-keep 30
 ```
 
 - Copies are checked after writing, and a drive that was away catches up when it returns.
+- At start and then every 7 days, the server opens every snapshot and copy and reads each script in it, as a restore would, and logs any that can't be restored. `--check-backups-days` changes how often, and 0 turns the checks off.
 - The server never creates a missing backup folder, so an unmounted drive can't fill the system disk. It logs the problem and retries hourly.
 - To restore, stop the server and put a copy in place of `data/scripts.db`.
 
@@ -121,6 +124,7 @@ node server/server.mjs --backup-dir /mnt/usb/scenemargin --backup-keep 30
 | `--allow-host` | `SCENEMARGIN_ALLOWED_HOSTS` (comma-separated) |
 | `--backup-dir` | `SCENEMARGIN_BACKUP_DIR` (comma-separated) |
 | `--backup-keep` | `SCENEMARGIN_BACKUP_KEEP` |
+| `--check-backups-days` | `SCENEMARGIN_CHECK_BACKUPS_DAYS` |
 
 ## Plugins
 
