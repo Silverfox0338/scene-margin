@@ -114,6 +114,8 @@
 .panel-tabs .drawer-close { flex: none; margin-inline-start: auto; }
 /* On narrow phones the tabs scroll by themselves, so the close button always stays in view. */
 .panel-tab-list { display: flex; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+/* Room past the last tab, since scrolling stops at a whole pixel and tabs can end part way through one. */
+.panel-tab-list::after { flex: none; width: 2px; content: ""; }
 .panel-tab-list::-webkit-scrollbar { display: none; }
 .panel-tab-list button { flex: none; }
 .tools-body { padding: 10px; }

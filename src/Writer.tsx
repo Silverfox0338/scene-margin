@@ -3,7 +3,7 @@ import { cleanWord, dictionaryLimit } from './dictionary'
 import { flushSync } from 'react-dom'
 import { useEditorState } from '@tiptap/react'
 import type { Node as PMNode } from '@tiptap/pm/model'
-import { History, Info, AlignCenter, AlignJustify, AlignLeft, AlignRight, ArrowDownToLine, ArrowDownRight, AudioLines, Bold, Braces, Captions, Check, ChevronDown, CircleAlert, Clapperboard, FileDown, Columns2, Command as CommandIcon, FilePenLine, FileText, Film, FolderOpen, Hash, Highlighter, ImagePlus, Italic, Keyboard, ListChecks, Maximize, MessageSquare, Minimize, FileType, NotebookPen, PanelLeft, PanelRight, Plus, Printer, Puzzle, Redo2, Ruler, Search, Strikethrough, Table, Underline, Undo2, UserRound, X } from 'lucide-react'
+import { History, Info, Lock, PenLine, AlignCenter, AlignJustify, AlignLeft, AlignRight, ArrowDownToLine, ArrowDownRight, AudioLines, Bold, Braces, Captions, Check, ChevronDown, CircleAlert, Clapperboard, FileDown, Columns2, Command as CommandIcon, FilePenLine, FileText, Film, FolderOpen, Hash, Highlighter, ImagePlus, Italic, Keyboard, ListChecks, Maximize, MessageSquare, Minimize, FileType, NotebookPen, PanelLeft, PanelRight, Plus, Printer, Puzzle, Redo2, Ruler, Search, Strikethrough, Table, Underline, Undo2, UserRound, X } from 'lucide-react'
 import type { ExtraWords } from './autocomplete'
 import { Dialog, FormatIcon } from './dialogs'
 import { checkFinalDraft, checkPlainText, checkWord, type ExportLoss } from './exportCheck'
@@ -17,7 +17,10 @@ import { sceneLabels } from './sceneNumbers'
 import { DocumentSidebar } from './DocumentSidebar'
 import { PagePanel } from './PageSetup'
 import { formatPage, isScreenplay } from './page'
-import { PrintPages, useNarrow } from './PageView'
+import { PrintPages, tabLayout, useNarrow } from './PageView'
+import { layoutDocument } from './pageLayout'
+import { RevisionsPanel } from './RevisionsPanel'
+import { clearRevisionMarks, hasRevisionMarks, lockPages, markingSet, nextRevision, unlockPages, withoutRevisions } from './revisions'
 import { PaneDivider, ScriptPane, type PaneReport } from './ScriptPane'
 import { HistoryPanel } from './ServerPanels'
 import { useServer } from './sync'
@@ -35,7 +38,7 @@ import { RenameCharacter } from './RenameCharacter'
 import { cueKinds, cueName, renameEdits } from './characters'
 import { editTabs, tabDoc } from './projectSearch'
 import { clearFormatting, removeCommentAnchor, revealComment } from './editorActions'
-import { alignments, blockNames, outlineKinds, textFormats, type Block, type DocumentTab, type Draft, type SceneStatus, type ScriptComment, tabTemplate } from './model'
+import { alignments, blockNames, outlineKinds, textFormats, type Block, type DocumentTab, type Draft, type Revisions, type SceneStatus, type ScriptComment, type TabLocks, tabTemplate } from './model'
 import { PluginDialogs, PluginToolsPanel, snippetsFor } from './PluginTools'
 import { shortcutOwners, showShortcut, suits, type CommandMenu, type Installed } from './plugins'
 import { usePlugins, type PluginHost } from './usePlugins'
@@ -68,8 +71,8 @@ const alignmentControls = {
 }
 
 type Nav = { onNew: () => void; onProjects: () => void; onPlugins: () => void; onSignIn: () => void }
-type PanelView = 'elements' | 'page' | 'comments' | 'history' | 'plugins'
-const panelViews: Record<PanelView, string> = { elements: 'Elements', page: 'Page', comments: 'Comments', history: 'History', plugins: 'Plugins' }
+type PanelView = 'elements' | 'page' | 'revisions' | 'comments' | 'history' | 'plugins'
+const panelViews: Record<PanelView, string> = { elements: 'Elements', page: 'Page', revisions: 'Revisions', comments: 'Comments', history: 'History', plugins: 'Plugins' }
 const isNarrow = () => window.matchMedia('(max-width: 880px)').matches
 
 function DocumentTitle({ name, onRename }: { name: string; onRename: (name: string) => void }) {
@@ -135,6 +138,8 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
   const drawer = panelOpen ? 'tools' : outlineOpen ? 'outline' : undefined
   const appearance = useAppearance()
   const [printing, setPrinting] = useState<'tab' | 'all'>()
+  /** The revision set whose pages alone are being printed. */
+  const [printRevised, setPrintRevised] = useState<string>()
   const [pdfError, setPdfError] = useState('')
   // Zero means fit the page to the window, up to full size.
   const [zoom, setZoom] = useState(0)
@@ -172,7 +177,11 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
   // Paper and margins belong to the project, so every tab shares them.
   const page = useMemo(() => draft.page ?? formatPage(draft.template.format), [draft.page, draft.template.format])
   const sceneNumbers = !!draft.sceneNumbers
-  const layoutOptions = useMemo(() => ({ page, format, sceneNumbers }), [page, format, sceneNumbers])
+  const revisionKey = draft.revisions?.sets.map(set => set.id).join() ?? ''
+  const revisionOrder = useMemo(() => revisionKey ? revisionKey.split(',') : undefined, [revisionKey])
+  const layoutOptions = useMemo(() => ({ page, format, sceneNumbers, revisionOrder }), [page, format, sceneNumbers, revisionOrder])
+  const marking = markingSet(draft.revisions)
+  const locks = tab.locked
   const paged = (appearance.view ?? (narrow ? 'continuous' : 'pages')) === 'pages'
   const stacked = useNarrow(880)
   const tools = usePlugins({ draft, tab, editor, page, plugins, host, visible: panelOpen && view === 'plugins', onTabs, onComments, onProject })
@@ -183,6 +192,7 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
   }, [plugins])
   const pageCount = pageStarts.length + 1
   const currentPage = 1 + pageStarts.filter(start => start <= (editorState?.position ?? 0)).length
+  const pageLabels = reports[active]?.pages.labels ?? []
 
   useEffect(() => {
     // Covers the browser's own print command as well as the menu.
@@ -352,9 +362,61 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
     const tabs = all ? tabsInOrder(draft) : [tab]
     checked('Word', checkWord(exported(all), tabs), () => downloadBytes(`${fileName(draft)}.docx`, exportWord(exported(all), tabs), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'))
   }
-  function printDocument(all = false) {
-    flushSync(() => setPrinting(all ? 'all' : 'tab'))
-    try { window.print() } finally { setPrinting(undefined) }
+  function printDocument(all = false, revised?: string) {
+    flushSync(() => { setPrinting(all ? 'all' : 'tab'); setPrintRevised(revised) })
+    try { window.print() } finally { setPrinting(undefined); setPrintRevised(undefined) }
+  }
+  function setRevisions(next: Revisions) { onProject({ revisions: next }) }
+  /** Starts the next revision in the color order and marks changes with it. */
+  function newRevision() {
+    const sets = draft.revisions?.sets ?? []
+    const next = nextRevision(sets)
+    setRevisions({ sets: [...sets, next], current: next.id, marking: true })
+  }
+  function toggleMarking() {
+    if (!draft.revisions?.current) newRevision()
+    else setRevisions({ ...draft.revisions, marking: !draft.revisions.marking })
+  }
+  function setLocks(changes: TabLocks) {
+    const next = { ...tab.locked, ...changes }
+    const locked = { ...(next.scenes ? { scenes: true } : {}), ...(next.pages?.length ? { pages: next.pages } : {}) }
+    onTabs(draft.tabs.map(item => item.id === tab.id ? { ...item, locked: Object.keys(locked).length ? locked : undefined } : item))
+  }
+  function lockScenes(locked: boolean) {
+    if (!editor) return
+    // Every scene keeps the number it has now, both ways. Unlocking leaves lettered scenes lettered until a renumber.
+    setSceneNumbers(editor, sceneLabels(editorBlocks(editor), !!locks?.scenes))
+    if (locked && !sceneNumbers) onProject({ sceneNumbers: true })
+    setLocks({ scenes: locked })
+  }
+  function lockAllPages(locked: boolean) {
+    if (!editor) return
+    if (!locked) { unlockPages(editor); setLocks({ pages: undefined }); return }
+    const layout = layoutDocument(editor.state.doc, tabLayout(draft, tab, layoutOptions))
+    lockPages(editor, layout.breaks.map((item, order) => ({ index: item.index, offset: item.offset, label: layout.labels[order + 1] })))
+    setLocks({ pages: layout.labels })
+  }
+  /** Removes the scene the cursor is in. With scenes locked, its heading stays behind as OMITTED. */
+  function omitScene() {
+    if (!editor || editorState?.kind !== 'scene') return
+    const blocks = editorBlocks(editor)
+    const index = editor.state.selection.$from.index(0)
+    const end = sectionEnd(blocks, index)
+    let from = 0
+    for (let i = 0; i < index; i++) from += editor.state.doc.child(i).nodeSize
+    let to = from
+    for (let i = index; i < end; i++) to += editor.state.doc.child(i).nodeSize
+    editor.chain().focus().command(({ tr }) => { tr.delete(from, to); return true }).run()
+  }
+  function clearMarks() {
+    if (!editor) return
+    const contents: Record<string, Block[]> = {}
+    for (const item of draft.tabs) {
+      const open = openEditors[item.id]
+      if (open) clearRevisionMarks(open)
+      else if (hasRevisionMarks([item])) contents[item.id] = withoutRevisions(item.blocks)
+    }
+    if (Object.keys(contents).length) onTabContents(contents)
   }
   /** The desktop app saves a PDF of the printed pages straight to a file, without the print dialog. */
   async function savePdf(all = false) {
@@ -449,7 +511,7 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
             ...(isScreenplay(format) ? [
               { label: 'Scene number…', icon: <Hash size={16} />, separated: true, disabled: !sceneNumbers || editorState?.kind !== 'scene' || !editorState.heading, run: openSceneNumber },
               { label: 'Keep current scene numbers', disabled: !sceneNumbers, run: keepSceneNumbers },
-              { label: 'Renumber scenes', disabled: !sceneNumbers || !editorState?.fixedScenes, run: () => { if (editor) setSceneNumbers(editor, null) } },
+              { label: 'Renumber scenes', disabled: !sceneNumbers || !editorState?.fixedScenes || !!locks?.scenes, run: () => { if (editor) setSceneNumbers(editor, null) } },
             ] : []),
             ...apart(commandItems('format')),
           ]} />
@@ -465,6 +527,17 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
             { label: 'Typewriter scrolling', checked: !!appearance.typewriter, run: () => setAppearance({ typewriter: !appearance.typewriter }) },
             ...themes.map((theme, index) => ({ label: themeLabels[theme], checked: appearance.theme === theme, separated: !index, run: () => setAppearance({ theme }) })),
             { label: 'Keep page white', checked: appearance.whitePage, separated: true, run: () => setAppearance({ whitePage: !appearance.whitePage }) },
+          ]} />
+          <EditorMenu label="Revisions" items={[
+            { label: 'Revision mode', icon: <PenLine size={16} />, checked: !!marking, run: toggleMarking },
+            { label: 'New revision', icon: <Plus size={16} />, run: () => { newRevision(); openPanel('revisions') } },
+            { label: 'Revisions and locking…', run: () => openPanel('revisions') },
+            ...(kinds.includes('scene') ? [{ label: locks?.scenes ? 'Unlock scene numbers' : 'Lock scene numbers', icon: <Lock size={16} />, separated: true, run: () => lockScenes(!locks?.scenes) }] : []),
+            { label: locks?.pages ? 'Unlock pages' : 'Lock pages', icon: <Lock size={16} />, separated: !kinds.includes('scene'), run: () => lockAllPages(!locks?.pages) },
+            ...(kinds.includes('scene') ? [{ label: 'Omit scene', disabled: !locks?.scenes || editorState?.kind !== 'scene', run: omitScene }] : []),
+            { label: 'Clear revision marks', separated: true, disabled: !hasRevisionMarks(draft.tabs), run: clearMarks },
+            { label: `Print ${draft.revisions?.sets.find(set => set.id === draft.revisions?.current)?.name ?? 'revised'} pages`, icon: <Printer size={16} />,
+              disabled: !draft.revisions?.current, run: () => printDocument(false, draft.revisions?.current) },
           ]} />
           {pluginCommands.length ? <EditorMenu label="Plugins" items={[...pluginCommands, { label: 'Manage plugins…', icon: <Puzzle size={16} />, separated: true, run: () => show(nav.onPlugins) }]} />
             : <button className="menu-trigger" onClick={() => show(nav.onPlugins)}>Plugins</button>}
@@ -535,7 +608,9 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
           }}><Icon size={17} /><span>{blockNames[item]}</span><kbd>Alt {index + 1}</kbd></button>
         })}</div>
         <div className="shortcut-card"><h3><Keyboard size={16} /> Keyboard shortcuts</h3><dl><div><dt>Next element</dt><dd><kbd>Enter</kbd></dd></div><div><dt>Change element</dt><dd><kbd>Tab</kbd></dd></div><div><dt>Line break</dt><dd><kbd>Shift</kbd> <kbd>Enter</kbd></dd></div><div><dt>Undo</dt><dd><kbd>{/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl'} Z</kbd></dd></div></dl></div>
-      </div> : view === 'page' ? <PagePanel draft={draft} page={page} onChange={onProject} /> : view === 'history' ? <HistoryPanel draft={draft} /> : view === 'comments' ? <CommentsPanel comments={comments}
+      </div> : view === 'page' ? <PagePanel draft={draft} page={page} onChange={onProject} /> : view === 'revisions' ? <RevisionsPanel revisions={draft.revisions} locks={locks}
+        tabName={draft.tabs.length > 1 ? tab.name : undefined} scenes={kinds.includes('scene')} onRevisions={setRevisions} onNew={newRevision}
+        onLockScenes={lockScenes} onLockPages={lockAllPages} onClear={clearMarks} onPrint={() => printDocument(false, draft.revisions?.current)} /> : view === 'history' ? <HistoryPanel draft={draft} /> : view === 'comments' ? <CommentsPanel comments={comments}
         onJump={id => {
           closeOnPhone()
           if (!editor || !revealComment(editor, id)) setWriterNotice('The quoted text is no longer in this tab.')
@@ -550,9 +625,11 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
       <p className="inline-error" role="alert">{pdfError}</p>
       <div className="dialog-actions"><button className="button primary" onClick={() => setPdfError('')}>OK</button></div>
     </Dialog>}
-    {printing && editor && <PrintPages key={printing} editor={editor} draft={draft} tabId={tab.id} all={printing === 'all'} options={layoutOptions} />}
+    {printing && editor && <PrintPages key={`${printing}:${printRevised}`} editor={editor} draft={draft} tabId={tab.id} all={printing === 'all'} options={layoutOptions} revised={printRevised} />}
     <footer className="statusbar">
-      <div className="document-status">{draft.tabs.length > 1 && !focus && <button className="status-tab" title={tab.name} onClick={toggleOutline}>{tab.name}</button>}<span>Page {Math.min(currentPage, pageCount)} of {pageCount}</span><span>{wordCount.toLocaleString()} {wordCount === 1 ? 'word' : 'words'}</span>
+      <div className="document-status">{draft.tabs.length > 1 && !focus && <button className="status-tab" title={tab.name} onClick={toggleOutline}>{tab.name}</button>}<span>Page {pageLabels[Math.min(currentPage, pageCount) - 1] ?? Math.min(currentPage, pageCount)} of {pageCount}</span>
+        {marking && !focus && <button className="status-revision" title="Revision mode is on" onClick={() => openPanel('revisions')}>
+          <span className="revision-swatch" style={{ background: marking.color }} aria-hidden="true" />{marking.name}</button>}<span>{wordCount.toLocaleString()} {wordCount === 1 ? 'word' : 'words'}</span>
         {!focus && tools.enabled.flatMap(plugin => plugin.status.map(item => ({ plugin, item, text: tools.live[plugin.id]?.status[item.id] }))).filter(({ text }) => text).map(({ plugin, item, text }) =>
           <span key={`${plugin.id}/${item.id}`} className="plugin-status" title={`${item.label} (${plugin.name})`}>{text}</span>)}</div>
       <div className="document-status"><span className="status-format"><FormatIcon format={format} size={13} />{template.name}</span>

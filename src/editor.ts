@@ -14,7 +14,9 @@ import { Fragment, Slice, type Node as PMNode, type Schema } from '@tiptap/pm/mo
 import { AllSelection, EditorState, NodeSelection, Plugin, TextSelection, type Selection } from '@tiptap/pm/state'
 import { CellSelection, isInTable } from '@tiptap/pm/tables'
 import { useEditor, type Editor, type JSONContent, type UseEditorOptions } from '@tiptap/react'
-import { isSceneStatus, synopsisLimit, type SceneStatus } from './model'
+import { isRevisionId, isSceneStatus, synopsisLimit, type PageLock, type Revisions, type SceneStatus } from './model'
+import { markingSet, Production, productionMeta, Revised } from './revisions'
+import { cleanSceneNumber } from './sceneNumbers'
 import { isAlignment, isCommentId, isFontFamily, isListKind, isParagraphStyle, normalizeColor, outlineKinds, plainKind, safeImageSource, safeLink, speechKinds, textFormats, within, type Alignment, type Block, type DocumentTab, type Kind, type Format, type ParagraphFormatting, type TableCell as CellContent, type Template, type TextSpan } from './model'
 import { Suggestions, type ExtraWords, type KnownLine } from './autocomplete'
 import { KnownWords, refreshKnownWords } from './dictionary'
@@ -106,7 +108,7 @@ const ScriptBlock = Node.create<{ kinds: Kind[]; format: Format }>({
   name: 'scriptBlock',
   group: 'block',
   content: 'inline*',
-  marks: [...textFormats, 'ink', 'scriptLink', 'commentAnchor'].join(' '),
+  marks: [...textFormats, 'ink', 'scriptLink', 'commentAnchor', 'revised'].join(' '),
   addOptions() { return { kinds: ['action'], format: 'freeform' } },
   addAttributes() {
     return {
@@ -217,7 +219,7 @@ const ScriptBlock = Node.create<{ kinds: Kind[]; format: Format }>({
         return (closing ? chain.setTextSelection($from.end()) : chain).splitBlock().command(({ tr }) => {
           const current = tr.selection.$from
           tr.setNodeMarkup(current.before(), undefined, { kind: next,
-            ...(kind === next ? { ...$from.parent.attrs, checked: false, sceneNumber: null, synopsis: null, status: null } : {}) })
+            ...(kind === next ? { ...$from.parent.attrs, checked: false, sceneNumber: null, synopsis: null, status: null, revision: null, pageLock: null, pageLockAt: null } : {}) })
           return true
         }).run()
       },
@@ -232,10 +234,20 @@ const ScriptBlock = Node.create<{ kinds: Kind[]; format: Format }>({
 /** An untouched pair of brackets counts as an empty parenthetical. */
 const isBlank = (node: PMNode) => !node.content.size || (node.attrs.kind === 'parenthetical' && node.textContent === '()')
 
-function blockJSON({ kind, text, spans = [], image, table, dual, ...attributes }: Block): JSONContent {
-  if (kind === 'image' && image) return { type: 'scriptImage', attrs: image }
-  if (kind === 'dual' && dual) return { type: 'scriptDual', content: dual.map(side => ({ type: 'dualSide', content: side.map(blockJSON) })) }
-  if (kind === 'table' && table) return { type: 'scriptTable', attrs: { widths: table.widths ?? null }, content: table.rows.map(cells => ({ type: 'tableRow',
+/** The revision and page lock a block carries, as node attributes. */
+const productionAttrs = ({ revision, pageLock, pageLockAt }: Block) => ({ ...(revision ? { revision } : {}), ...(pageLock ? { pageLock, ...(pageLockAt ? { pageLockAt } : {}) } : {}) })
+
+function readProduction(node: PMNode): Pick<Block, 'revision'> & PageLock {
+  const { revision, pageLock, pageLockAt } = node.attrs
+  const label = cleanSceneNumber(pageLock)
+  return { ...(isRevisionId(revision) ? { revision } : {}), ...(label ? { pageLock: label, ...(within(pageLockAt, 1, 250_000) ? { pageLockAt } : {}) } : {}) }
+}
+
+function blockJSON(block: Block): JSONContent {
+  const { kind, text, spans = [], image, table, dual, ...attributes } = block
+  if (kind === 'image' && image) return { type: 'scriptImage', attrs: { ...image, ...productionAttrs(block) } }
+  if (kind === 'dual' && dual) return { type: 'scriptDual', attrs: productionAttrs(block), content: dual.map(side => ({ type: 'dualSide', content: side.map(blockJSON) })) }
+  if (kind === 'table' && table) return { type: 'scriptTable', attrs: { widths: table.widths ?? null, ...productionAttrs(block) }, content: table.rows.map(cells => ({ type: 'tableRow',
     content: cells.map(({ blocks, colspan = 1, rowspan = 1 }) => ({ type: 'tableCell', attrs: { colspan, rowspan }, content: blocks.map(blockJSON) })) })) }
   const content: JSONContent[] = []
   function append(part: string, span?: TextSpan) {
@@ -244,6 +256,7 @@ function blockJSON({ kind, text, spans = [], image, table, dual, ...attributes }
     if (span && (span.color || span.font || span.size)) marks.push({ type: 'ink', attrs: { color: span.color, font: span.font, size: span.size } })
     if (span?.href) marks.push({ type: 'scriptLink', attrs: { href: span.href } })
     span?.commentIds?.forEach(id => marks.push({ type: 'commentAnchor', attrs: { id } }))
+    if (span?.revision) marks.push({ type: 'revised', attrs: { set: span.revision } })
     part.split('\n').forEach((line, index) => {
       if (index) content.push({ type: 'hardBreak' })
       if (line) content.push({ type: 'text', text: line, ...(marks.length ? { marks } : {}) })
@@ -293,18 +306,18 @@ function readTable(table: PMNode): Block {
     })
     rows.push(cells)
   })
-  return { kind: 'table', text: '', table: { rows, ...(table.attrs.widths ? { widths: table.attrs.widths } : {}) } }
+  return { kind: 'table', text: '', table: { rows, ...(table.attrs.widths ? { widths: table.attrs.widths } : {}) }, ...readProduction(table) }
 }
 
 function readBlocks(parent: PMNode): Block[] {
   const blocks: Block[] = []
   parent.forEach(node => {
     if (node.type.name === 'scriptImage') {
-      blocks.push({ kind: 'image', text: '', image: { src: node.attrs.src, alt: node.attrs.alt } })
+      blocks.push({ kind: 'image', text: '', image: { src: node.attrs.src, alt: node.attrs.alt }, ...readProduction(node) })
       return
     }
     if (node.type.name === 'scriptTable') { blocks.push(readTable(node)); return }
-    if (node.type.name === 'scriptDual') { blocks.push({ kind: 'dual', text: '', dual: [readBlocks(node.child(0)), readBlocks(node.child(1))] }); return }
+    if (node.type.name === 'scriptDual') { blocks.push({ kind: 'dual', text: '', dual: [readBlocks(node.child(0)), readBlocks(node.child(1))], ...readProduction(node) }); return }
     const spans: NonNullable<Block['spans']> = []
     node.forEach((child, offset) => {
       if (!child.isText || !child.marks.length) return
@@ -316,7 +329,8 @@ function readBlocks(parent: PMNode): Block[] {
     const heading = outlineKinds.includes(kind)
     blocks.push({ kind, text: blockText(node), ...formatting, ...(spans.length ? { spans } : {}), ...(checked ? { checked: true } : {}),
       ...(kind === 'scene' && sceneNumber ? { sceneNumber } : {}),
-      ...(heading && typeof synopsis === 'string' && synopsis ? { synopsis } : {}), ...(heading && isSceneStatus(status) ? { status } : {}) })
+      ...(heading && typeof synopsis === 'string' && synopsis ? { synopsis } : {}), ...(heading && isSceneStatus(status) ? { status } : {}),
+      ...readProduction(node) })
   })
   return blocks
 }
@@ -330,14 +344,17 @@ function formatSpan(marks: PMNode['marks'], from: number, to: number): TextSpan 
   const href = safeLink(marks.find(mark => mark.type.name === 'scriptLink')?.attrs.href)
   const commentIds = marks.filter(mark => mark.type.name === 'commentAnchor').map(mark => mark.attrs.id).filter(isCommentId)
   const highlightColor = normalizeColor(marks.find(mark => mark.type.name === 'highlight')?.attrs.color)
-  if (formats.length || color || font || size || href || commentIds.length) return { from, to, formats, ...(color ? { color } : {}),
+  const revision = marks.find(mark => mark.type.name === 'revised')?.attrs.set
+  if (formats.length || color || font || size || href || commentIds.length || isRevisionId(revision)) return { from, to, formats, ...(color ? { color } : {}),
     ...(highlightColor ? { highlightColor } : {}), ...(font ? { font } : {}), ...(size ? { size } : {}), ...(href ? { href } : {}),
-    ...(commentIds.length ? { commentIds } : {}) }
+    ...(commentIds.length ? { commentIds } : {}), ...(isRevisionId(revision) ? { revision } : {}) }
 }
 
-export function useScriptEditor(template: Template, tab: DocumentTab, tabs: DocumentTab[], onChange: (tabId: string, blocks: Block[]) => void, active: boolean, words: ExtraWords, dictionary: string[] = []) {
+export function useScriptEditor(template: Template, tab: DocumentTab, tabs: DocumentTab[], onChange: (tabId: string, blocks: Block[]) => void, active: boolean, words: ExtraWords, dictionary: string[] = [], revisions?: Revisions) {
   const accepted = useRef(dictionary)
   accepted.current = dictionary
+  const production = useRef(revisions)
+  production.current = revisions
   const { kinds, format } = template
   const tabList = useRef(tabs)
   tabList.current = tabs
@@ -348,7 +365,8 @@ export function useScriptEditor(template: Template, tab: DocumentTab, tabs: Docu
   // Tiptap compares these by identity, and would set the editor up again on each render if they were new.
   const [options] = useState(() => ({
     extensions: [ScriptDocument, ScriptBlock.configure({ kinds, format }), ScriptImage, ScriptTable, TableRow, TableCell, ScriptDual, DualSide, Text, HardBreak, Bold, Italic, Underline, Strike, Highlight.configure({ multicolor: true }), TextInk, ScriptLink, CommentAnchor, UndoRedo, SearchHighlights, PluginMarks, PageLayout,
-      TypingFlow.configure({ kinds, format }), KnownWords.configure({ words: () => accepted.current }),
+      TypingFlow.configure({ kinds, format }), KnownWords.configure({ words: () => accepted.current }), Revised,
+      Production.configure({ marking: () => markingSet(production.current)?.id, scenesLocked: () => !!tabList.current.find(item => item.id === displayed.current)?.locked?.scenes }),
       Suggestions.configure({ format, words: () => wordLists.current, others: (): KnownLine[] => tabList.current.filter(item => item.id !== displayed.current).flatMap(item => item.blocks) })],
     enableInputRules: false,
     enablePasteRules: false,
@@ -579,6 +597,8 @@ export function replaceSelection(editor: Editor, text: string, anchor: Anchor) {
 export function setSceneNumbers(editor: Editor, labels: Map<number, string | null> | null) {
   const changed = editor.chain().focus(undefined, { scrollIntoView: false }).command(({ tr }) => {
     closeHistory(tr)
+    // Fixing a number is no revision, and never leaves a scene behind as omitted.
+    tr.setMeta(productionMeta, true)
     tr.doc.forEach((node, position, index) => {
       if (node.type.name !== 'scriptBlock' || node.attrs.kind !== 'scene') return
       const value = labels ? labels.has(index) ? labels.get(index) ?? null : node.attrs.sceneNumber : null

@@ -1,4 +1,5 @@
 import type { Kind } from './model'
+import { nextLetter } from './sceneNumbers'
 
 export type Line = { offset: number; top: number }
 export type Item = {
@@ -38,10 +39,15 @@ function splitAt(item: Item, from: number, room: number, alone: boolean): Line |
  * character name whenever dialogue crosses a page.
  */
 export function paginate(items: Item[], height: number, marks: number): PageBreak[] {
+  return fill(items, height, marks, 0).breaks
+}
+
+/** Pages for blocks that start at the top of a page, `start` down from it. `end` is where the last block ends. */
+function fill(items: Item[], height: number, marks: number, top: number): { breaks: PageBreak[]; end: number } {
   const breaks: PageBreak[] = []
   const bottoms: number[] = []
   let first = 0
-  let start = 0
+  let start = top
   let index = 0
   while (index < items.length) {
     const item = items[index]
@@ -78,7 +84,72 @@ export function paginate(items: Item[], height: number, marks: number): PageBrea
     bottoms[index] = top + item.height - from
     index++
   }
-  return breaks
+  return { breaks, end: items.length ? bottoms[items.length - 1] : top }
+}
+
+/** Where a locked page starts: in a block, how far into its text, and its label. */
+export type Lock = { index: number; offset: number; label: string }
+
+/** The part of a block from one text offset up to another, as an item of its own. */
+function part(item: Item, from: number, to?: number): Item {
+  if (!from && to === undefined) return item
+  const lines = item.lines?.() ?? [{ offset: 0, top: 0 }]
+  const top = lines.find(line => line.offset === from)?.top ?? 0
+  const bottom = to === undefined ? item.height : lines.find(line => line.offset === to)?.top ?? item.height
+  return { ...item, height: bottom - top, before: from ? 0 : item.before, after: to === undefined ? item.after : 0,
+    lines: () => lines.filter(line => line.offset >= from && (to === undefined || line.offset < to)).map(line => ({ offset: line.offset, top: line.top - top })) }
+}
+
+/**
+ * A locked page can only start where a block or a line starts. Text written before it in the same block may have moved
+ * its lines, so it starts at the first line from its old place on, or at the next block.
+ */
+export function placeLocks(items: Item[], locks: Lock[]): Lock[] {
+  const placed = locks.flatMap(lock => {
+    if (lock.index >= items.length || (!lock.index && !lock.offset)) return []
+    if (!lock.offset) return [lock]
+    const line = items[lock.index].lines?.().find(item => item.offset >= lock.offset && item.offset > 0)
+    if (line) return [{ ...lock, offset: line.offset }]
+    return lock.index + 1 < items.length ? [{ ...lock, index: lock.index + 1, offset: 0 }] : []
+  }).sort((a, b) => a.index - b.index || a.offset - b.offset)
+  return placed.filter((lock, order) => !order || lock.index !== placed[order - 1].index || lock.offset !== placed[order - 1].offset)
+}
+
+/**
+ * Divides blocks into pages that begin where locked pages begin. A locked page that grows runs onto A pages (12A, 12B),
+ * one that shrinks stays short, and one whose first block is gone joins the page before it (12-13).
+ * Returns each page break and the label of every page.
+ */
+export function paginateLocked(items: Item[], height: number, marks: number, locks: Lock[], locked: string[]): { breaks: PageBreak[]; labels: string[] } {
+  const starts = [{ index: 0, offset: 0, label: locked[0] ?? '1' }, ...placeLocks(items, locks)]
+  const present = new Set(starts.map(start => start.label))
+  const breaks: PageBreak[] = []
+  const labels: string[] = []
+  starts.forEach((start, order) => {
+    const next = starts[order + 1]
+    const last = next ? next.offset ? next.index : next.index - 1 : items.length - 1
+    const section: Item[] = []
+    for (let index = start.index; index <= last; index++) {
+      section.push(part(items[index], index === start.index ? start.offset : 0, next?.offset && index === next.index ? next.offset : undefined))
+    }
+    if (section.length) section[0] = { ...section[0], before: 0 }
+    const speech = marks > 0 && start.offset > 0 && items[start.index].kind === 'dialogue'
+    const carried = marks > 0 && !start.offset && start.index > 0 && speechKinds.has(items[start.index].kind) && speechKinds.has(items[start.index - 1].kind)
+    const { breaks: inside, end } = fill(section, height, marks, speech || carried ? marks : 0)
+    breaks.push(...inside.map(item => ({ ...item, index: item.index + start.index })))
+    // Locked pages missing after this one are printed as part of it.
+    const position = locked.indexOf(start.label)
+    let gone = ''
+    for (let following = position + 1; position >= 0 && following < locked.length && !present.has(locked[following]); following++) gone = locked[following]
+    labels.push(gone ? `${start.label}-${gone}` : start.label)
+    let extra = start.label
+    inside.forEach(() => labels.push(extra = nextLetter(extra)))
+    if (!next) return
+    const splits = next.offset > 0 && items[next.index].kind === 'dialogue' && marks > 0
+    const joins = marks > 0 && !next.offset && next.index > 0 && speechKinds.has(items[next.index].kind) && speechKinds.has(items[next.index - 1].kind)
+    breaks.push({ index: next.index, offset: next.offset, rest: height - end, speech: splits || joins, more: splits || (joins && end + marks <= height + .5) })
+  })
+  return { breaks, labels }
 }
 
 export const withoutContinued = (name: string) => name.replace(/\s*\(CONT(?:['’]?D|INUED)?\.?\)\s*$/i, '').trim()

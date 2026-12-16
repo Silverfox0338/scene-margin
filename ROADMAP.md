@@ -36,12 +36,12 @@ The strongest candidates for the next releases, roughly in priority order.
 
 ## Proposed: production revisions
 
-These build on each other, so they would ship together, probably as the next feature release:
+The first three are built and waiting in `develop` for the next feature release (see the [changelog](CHANGELOG.md)):
 
-- Locked pages and scenes, with omitted scenes kept in place
-- Revision mode, with revision marks in the margin
-- Colored revision pages
-- Revision information in Final Draft import and export
+- Locked pages and scenes, with omitted scenes kept in place (built)
+- Revision mode, with revision marks in the margin (built)
+- Colored revision pages (built)
+- Revision information in Final Draft import and export. Still to do: it needs Final Draft files with revisions in them to test against.
 
 ## Proposed: later
 

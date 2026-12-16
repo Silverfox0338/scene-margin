@@ -92,11 +92,35 @@
 .choice-row.small { margin: 0; }
 .choice-row.small button { min-height: 22px; }
 .page-actions { display: flex; gap: 8px; margin-top: 12px; }
+.revisions-panel { display: grid; gap: 18px; padding: 14px; }
+.revisions-panel section + section { padding-top: 16px; border-top: 1px solid var(--line); }
+.revisions-panel h3 { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 620; }
+.revisions-panel .page-actions { flex-wrap: wrap; }
+.revision-sets { display: grid; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
+.revision-sets li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
+.revision-sets li.current { border-color: var(--line-strong); background: var(--hover); }
+.revision-fields { display: grid; gap: 6px; min-width: 0; }
+.revision-fields input, .revision-fields select { min-width: 0; min-height: 28px; font-size: 12px; }
+.revision-details { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 6px; }
+.revision-details label { display: grid; min-width: 0; }
+.revision-swatch { display: inline-block; flex: none; width: 14px; height: 18px; border: 1px solid var(--line-strong); border-radius: 2px; }
+.status-revision { display: inline-flex; align-items: center; gap: 6px; padding: 3px 6px; border-radius: 4px; white-space: nowrap; }
+.status-revision:hover { background: var(--hover); color: var(--ink); }
+.status-revision .revision-swatch { width: 10px; height: 12px; }
 .export-losses { margin: 4px 0 0; padding-left: 20px; font-size: 13px; line-height: 1.5; }
 .export-losses li + li { margin-top: 6px; }
 .panel-note { margin-top: 8px; color: var(--muted); font-size: 12px; }
 
+/* Production revisions: an asterisk in the right margin beside each changed line, past where scene numbers sit. */
+.revised-block, .revised-node { position: relative; }
+.revision-marks { position: absolute; top: 0; right: calc(-1 * (var(--revision-right, 0px) + .75in)); width: 1ch; height: 0; font-weight: 400; font-style: normal; text-decoration: none; text-transform: none; user-select: none; pointer-events: none; }
+.revision-marks > span { position: absolute; left: 0; }
+.revised-node::after { position: absolute; top: 0; right: -.75in; width: 1ch; content: "*"; font-weight: 400; }
+.page-sheet.revised { background: color-mix(in srgb, var(--revision-color) 45%, var(--paper)); }
+.page-revision { margin-inline-end: 2ch; }
+
 @media (max-width: 720px) {
+  .continuous .revision-marks, .continuous .revised-node::after { display: none; }
   .continuous .manuscript { padding: 32px clamp(15px, 6vw, 38px) 50px; }
   .continuous .script-content { font-size: 14px; }
   .continuous .script-block[data-scene-number]::before, .continuous .script-block[data-scene-number]::after { display: none; }
@@ -119,4 +143,5 @@
   .print-page .script-cell::before { border-color: #777; }
   .print-page .comment-anchor { text-decoration: none; }
   .script-block [data-check-item] { print-color-adjust: exact; }
+  .print-page.revised { background: var(--revision-color); print-color-adjust: exact; }
 }
