@@ -4,6 +4,7 @@ All notable changes to Scene Margin are listed here. Versions follow [semantic v
 
 ## Unreleased
 
+- **Conditions and variables in game scripts.** A choice can show only when a condition holds, such as `[if gold >= 5]`, and choices and outcomes can change a variable, such as `[gold += 5]`. **Format → Variables…** lists each variable's type, starting value and how often it's used, and adds the ones the script uses but hasn't defined. Conditions and changes are highlighted, a problem such as an unknown variable or a type that doesn't fit is underlined with the reason, the outline counts them, and typing in a bracket offers the variable names.
 - **Branching game scripts.** In a game narrative, **Format → Choice leads to…** points a choice to a scene in the same tab, and typing `->` at the end of a choice offers the scenes. The scene's name shows after the choice and jumps there when clicked. Links survive renaming, moving, and cutting and pasting a scene. The outline marks scenes nothing leads to and choices whose scene is gone. Plain text, Word and Final Draft exports write the scene's name after the choice, and the export check says so first.
 - **A format per tab.** Right-click a tab and choose **Format…** to write that tab alone in another format. Its elements convert to their nearest match, and it's laid out, printed and exported in that format.
 - **Tab menu fix.** A tab's options menu is no longer cut off by the narrow tabs panel, and right-clicking a tab opens it.

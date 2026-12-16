@@ -20,6 +20,8 @@ import { docScenes, linkChoice, missingScene, sceneTitle, sceneTitles } from './
 import { isAlignment, isCommentId, isFontFamily, isListKind, isParagraphStyle, normalizeColor, outlineKinds, plainKind, safeImageSource, safeLink, speechKinds, textFormats, within, type Alignment, type Block, type DocumentTab, type Kind, type Format, type ParagraphFormatting, type TableCell as CellContent, type Template, type TextSpan } from './model'
 import { Suggestions, type ExtraWords, type KnownLine } from './autocomplete'
 import { KnownWords, refreshKnownWords } from './dictionary'
+import { LogicMarks, refreshLogicMarks } from './logicMarks'
+import type { GameVariable } from './variables'
 import { PageLayout } from './pageLayout'
 import { clearMarks, PluginMarks } from './pluginMarks'
 import { clearSearchState, SearchHighlights } from './search'
@@ -364,9 +366,11 @@ function formatSpan(marks: PMNode['marks'], from: number, to: number): TextSpan 
     ...(commentIds.length ? { commentIds } : {}) }
 }
 
-export function useScriptEditor(template: Template, tab: DocumentTab, tabs: DocumentTab[], onChange: (tabId: string, blocks: Block[]) => void, active: boolean, words: ExtraWords, dictionary: string[] = []) {
+export function useScriptEditor(template: Template, tab: DocumentTab, tabs: DocumentTab[], onChange: (tabId: string, blocks: Block[]) => void, active: boolean, words: ExtraWords, dictionary: string[] = [], variables: GameVariable[] = []) {
   const accepted = useRef(dictionary)
   accepted.current = dictionary
+  const known = useRef(variables)
+  known.current = variables
   const { kinds, format } = template
   const tabList = useRef(tabs)
   tabList.current = tabs
@@ -377,8 +381,8 @@ export function useScriptEditor(template: Template, tab: DocumentTab, tabs: Docu
   // Tiptap compares these by identity, and would set the editor up again on each render if they were new.
   const [options] = useState(() => ({
     extensions: [ScriptDocument, ScriptBlock.configure({ kinds, format }), ScriptImage, ScriptTable, TableRow, TableCell, ScriptDual, DualSide, Text, HardBreak, Bold, Italic, Underline, Strike, Highlight.configure({ multicolor: true }), TextInk, ScriptLink, CommentAnchor, UndoRedo, SearchHighlights, PluginMarks, PageLayout,
-      TypingFlow.configure({ kinds, format }), KnownWords.configure({ words: () => accepted.current }),
-      Suggestions.configure({ format, words: () => wordLists.current, others: (): KnownLine[] => tabList.current.filter(item => item.id !== displayed.current).flatMap(item => item.blocks) })],
+      TypingFlow.configure({ kinds, format }), KnownWords.configure({ words: () => accepted.current }), LogicMarks.configure({ variables: () => known.current }),
+      Suggestions.configure({ format, words: () => wordLists.current, variables: () => known.current.map(item => item.name), others: (): KnownLine[] => tabList.current.filter(item => item.id !== displayed.current).flatMap(item => item.blocks) })],
     enableInputRules: false,
     enablePasteRules: false,
     content: scriptJSON(tab.blocks),
@@ -443,6 +447,10 @@ export function useScriptEditor(template: Template, tab: DocumentTab, tabs: Docu
   useLayoutEffect(() => {
     try { if (editor && !editor.isDestroyed) refreshKnownWords(editor.view) } catch { /* Not on the page yet, and it reads the dictionary when it is. */ }
   }, [editor, dictionaryKey])
+  const variablesKey = JSON.stringify(variables)
+  useLayoutEffect(() => {
+    try { if (editor && !editor.isDestroyed) refreshLogicMarks(editor.view) } catch { /* Not on the page yet, and it reads the variables when it is. */ }
+  }, [editor, variablesKey])
   useLayoutEffect(() => {
     if (!editor || displayed.current === tab.id) return
     const writer = editor.view.dom.closest('.writer')

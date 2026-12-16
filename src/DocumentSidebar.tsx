@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react'
 import { ArrowDown, ArrowUp, Columns2, Copy, FileText, FolderInput, LayoutTemplate, MoreHorizontal, NotebookPen, Pencil, Plus, Trash2, TriangleAlert, Unlink, X } from 'lucide-react'
 import { branchReport } from './branches'
+import { logicProblems } from './variables'
 import { Confirm, Dialog, FormatIcon } from './dialogs'
 import { changeTabOrder, createTab, moveTargets, orderedTabs, tabDepthLimit, tabLimit } from './documentTabs'
 import { currentOutline } from './editor'
@@ -31,6 +32,7 @@ export function DocumentSidebar({ draft, tab, beside, index = 0, onSelect, onOpe
   const labels = draft.sceneNumbers ? sceneLabels(tab.blocks) : undefined
   // Scripts with choices show which scenes nothing leads to, and which have choices that lead to a scene that is gone.
   const branches = tabTemplate(draft, tab).kinds.includes('choice') ? branchReport(tab.blocks) : undefined
+  const logic = branches ? logicProblems(tab.blocks, draft.variables) : undefined
   const closeDialog = () => setDialog(undefined)
   // The heading being dragged, and the block it would land before.
   const [dragging, setDragging] = useState<number>()
@@ -162,7 +164,9 @@ export function DocumentSidebar({ draft, tab, beside, index = 0, onSelect, onOpe
             {item.synopsis && <small className="outline-synopsis">{item.synopsis}</small>}
             {branches?.unreachable.has(item.index) && <small className="outline-warning" title="No choice or scene before it leads here."><Unlink size={12} aria-hidden="true" />Nothing leads here</small>}
             {branches?.broken.has(item.index) && <small className="outline-warning broken" title="Use Format, Choice leads to, on the choice to pick another scene.">
-              <TriangleAlert size={12} aria-hidden="true" />{branches.broken.get(item.index) === 1 ? 'A choice leads to a missing scene' : `${branches.broken.get(item.index)} choices lead to missing scenes`}</small>}</span>
+              <TriangleAlert size={12} aria-hidden="true" />{branches.broken.get(item.index) === 1 ? 'A choice leads to a missing scene' : `${branches.broken.get(item.index)} choices lead to missing scenes`}</small>}
+            {logic?.has(item.index) && <small className="outline-warning broken" title="Rest the pointer on an underlined condition or change to see what’s wrong.">
+              <TriangleAlert size={12} aria-hidden="true" />{logic.get(item.index) === 1 ? 'A condition or change has a problem' : `${logic.get(item.index)} conditions or changes have problems`}</small>}</span>
         </button>
         <button className="icon-button outline-details" aria-label={`Synopsis and status for ${item.text}`} title="Synopsis and status" onClick={() => onDetails(item.index)}><NotebookPen size={14} /></button>
       </li>)}</ol> : <p className="outline-empty">Script headings appear here.</p>}

@@ -56,8 +56,26 @@ function sceneLinks(state: EditorState): Found | undefined {
   return items.length ? { from: $from.pos - typed[0].length, items } : undefined
 }
 
-export function findSuggestions(state: EditorState, format: Format, others: KnownLine[], words: ExtraWords = {}): Found | undefined {
+const logicWords = new Set(['if', 'and', 'or', 'not', 'true', 'false'])
+
+/** Inside an open bracket in a choice or an outcome, a name being typed is matched against the project's variables. */
+function variableNames(state: EditorState, names: string[]): Found | undefined {
   const { $from, empty } = state.selection
+  if (!empty || !$from.depth || !['choice', 'outcome'].includes($from.parent.attrs.kind) || !names.length) return
+  const before = $from.parent.textBetween(0, $from.parentOffset, '', '\n')
+  const typed = before.match(/\[[^[\]\n]*?(?:^|[\s(=<>!\[])([A-Za-z_][A-Za-z0-9_]*)$/)?.[1] ?? before.match(/\[([A-Za-z_][A-Za-z0-9_]*)$/)?.[1]
+  if (!typed || logicWords.has(typed.toLowerCase())) return
+  // A name that runs on after the cursor is being edited, not typed.
+  if (/^[A-Za-z0-9_]/.test($from.parent.textBetween($from.parentOffset, $from.parent.content.size, '', '\n'))) return
+  const start = typed.toLowerCase()
+  const items = names.filter(name => name.toLowerCase().startsWith(start) && name !== typed).slice(0, limit).map(label => ({ label, suffix: '', finishes: false }))
+  return items.length ? { from: $from.pos - typed.length, items } : undefined
+}
+
+export function findSuggestions(state: EditorState, format: Format, others: KnownLine[], words: ExtraWords = {}, variables: string[] = []): Found | undefined {
+  const { $from, empty } = state.selection
+  const named = variableNames(state, variables)
+  if (named) return named
   if (empty && $from.depth && $from.parentOffset === $from.parent.content.size && $from.parent.textContent.length === $from.parent.content.size) {
     const links = sceneLinks(state)
     if (links) return links
@@ -100,11 +118,13 @@ class SuggestionList {
   view: EditorView
   read: () => KnownLine[]
   words: () => ExtraWords
+  variables: () => string[]
   format: Format
 
-  constructor(view: EditorView, format: Format, read: () => KnownLine[], words: () => ExtraWords) {
+  constructor(view: EditorView, format: Format, read: () => KnownLine[], words: () => ExtraWords, variables: () => string[]) {
     this.view = view
     this.words = words
+    this.variables = variables
     this.format = format
     this.read = read
     this.element.className = 'suggestions'
@@ -123,7 +143,7 @@ class SuggestionList {
 
   update(view: EditorView, previous: EditorState) {
     if (view.state.doc === previous.doc && view.state.selection.eq(previous.selection) && suggestionKey.getState(view.state) === suggestionKey.getState(previous)) return
-    this.found = suggestionKey.getState(view.state) && view.hasFocus() ? findSuggestions(view.state, this.format, this.read(), this.words()) : undefined
+    this.found = suggestionKey.getState(view.state) && view.hasFocus() ? findSuggestions(view.state, this.format, this.read(), this.words(), this.variables()) : undefined
     this.active = 0
     this.render()
   }
@@ -206,13 +226,13 @@ class SuggestionList {
   }
 }
 
-export const Suggestions = Extension.create<{ format: Format; others: () => KnownLine[]; words: () => ExtraWords }>({
+export const Suggestions = Extension.create<{ format: Format; others: () => KnownLine[]; words: () => ExtraWords; variables: () => string[] }>({
   name: 'suggestions',
   // Has to see arrow keys, Enter and Tab before the script's own shortcuts.
   priority: 1000,
-  addOptions() { return { format: 'freeform', others: () => [], words: () => ({}) } },
+  addOptions() { return { format: 'freeform', others: () => [], words: () => ({}), variables: () => [] } },
   addProseMirrorPlugins() {
-    const { format, others, words } = this.options
+    const { format, others, words, variables } = this.options
     let list: SuggestionList | undefined
     return [new Plugin<boolean>({
       key: suggestionKey,
@@ -225,7 +245,7 @@ export const Suggestions = Extension.create<{ format: Format; others: () => Know
           return transaction.selectionSet ? false : previous
         },
       },
-      view: view => list = new SuggestionList(view, format, others, words),
+      view: view => list = new SuggestionList(view, format, others, words, variables),
       props: { handleKeyDown: (_, event) => list?.key(event) ?? false },
     })]
   },

@@ -1,6 +1,7 @@
 import type { PageSetup, TitlePage } from './page'
 import { cleanSceneNumber } from './sceneNumbers'
 import { validWidths } from './tableModel'
+import type { GameVariable } from './variables'
 
 export const blockNames = {
   scene: 'Scene heading', act: 'Act', action: 'Action', character: 'Character',
@@ -54,7 +55,9 @@ export type DocumentTab = { id: string; name: string; parentId: string | null; b
 export type Draft = { id: string; name: string; template: Template; tabs: DocumentTab[]; updatedAt: number; revision?: string;
   page?: PageSetup; titlePage?: TitlePage; sceneNumbers?: boolean;
   /** Words spell check should accept in this script, such as invented names. */
-  dictionary?: string[] }
+  dictionary?: string[];
+  /** Variables that game script choices check and change, shared by every tab. */
+  variables?: GameVariable[] }
 export type LegacyDraft = Omit<Draft, 'tabs'> & { blocks: Block[] }
 
 export const formats: Format[] = ['film', 'tv', 'stage', 'podcast', 'video', 'game', 'freeform']

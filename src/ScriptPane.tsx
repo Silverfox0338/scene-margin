@@ -29,7 +29,7 @@ export function ScriptPane({ draft, tab, slot, active, beside, options, paged, r
   const { page } = options
   const format = template.format
   options = useMemo(() => ({ ...options, format }), [options, format])
-  const editor = useScriptEditor(template, tab, draft.tabs, onEdit, active, words, draft.dictionary)
+  const editor = useScriptEditor(template, tab, draft.tabs, onEdit, active, words, draft.dictionary, draft.variables)
   const position = useEditorState({ editor, selector: ({ editor }) => editor?.state.selection.from }) ?? 0
   const starts = usePages(editor, tab.id, options, paged)
   const scroller = useRef<HTMLElement>(null)

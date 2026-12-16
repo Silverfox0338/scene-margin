@@ -3,7 +3,7 @@ import { cleanWord, dictionaryLimit } from './dictionary'
 import { flushSync } from 'react-dom'
 import { useEditorState } from '@tiptap/react'
 import type { Node as PMNode } from '@tiptap/pm/model'
-import { History, Info, AlignCenter, AlignJustify, AlignLeft, AlignRight, ArrowDownToLine, ArrowDownRight, AudioLines, Bold, Braces, Captions, Check, ChevronDown, CircleAlert, Clapperboard, FileDown, Columns2, Command as CommandIcon, FilePenLine, FileText, Film, FolderOpen, Hash, Highlighter, ImagePlus, Italic, Keyboard, ListChecks, Maximize, MessageSquare, Minimize, FileType, NotebookPen, PanelLeft, PanelRight, Plus, Printer, Puzzle, Redo2, Ruler, Search, Strikethrough, Table, Underline, Undo2, UserRound, Waypoints, X } from 'lucide-react'
+import { History, Info, AlignCenter, AlignJustify, AlignLeft, AlignRight, ArrowDownToLine, ArrowDownRight, AudioLines, Bold, Braces, Captions, Check, ChevronDown, CircleAlert, Clapperboard, FileDown, Columns2, Command as CommandIcon, FilePenLine, FileText, Film, FolderOpen, Hash, Highlighter, ImagePlus, Italic, Keyboard, ListChecks, Maximize, MessageSquare, Minimize, FileType, NotebookPen, PanelLeft, PanelRight, Plus, Printer, Puzzle, Redo2, Ruler, Search, Strikethrough, Table, Underline, Undo2, UserRound, Variable, Waypoints, X } from 'lucide-react'
 import type { ExtraWords } from './autocomplete'
 import { Dialog, FormatIcon } from './dialogs'
 import { checkFinalDraft, checkPlainText, checkWord, type ExportLoss } from './exportCheck'
@@ -11,6 +11,8 @@ import { exportWord } from './exportWord'
 import { choiceTarget, editorBlocks, goToTarget, hasFixedScenes, insertBlocks, jumpTo, moveBlocks, setChoiceTarget, setHeadingDetails, setAlignment, setKind, setSceneNumbers } from './editor'
 import { ChoiceLinkDialog, type SceneOption } from './ChoiceLink'
 import { sceneTitle, writeLinks } from './branches'
+import { VariablesDialog } from './VariablesDialog'
+import { variableUses } from './variables'
 import { sectionEnd } from './sceneMove'
 import { HeadingDetails } from './HeadingDetails'
 import { SceneNumberDialog } from './SceneNumberDialog'
@@ -148,6 +150,7 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
   const [pendingExport, setPendingExport] = useState<{ format: string; losses: ExportLoss[]; run: () => void }>()
   const [detailsDialog, setDetailsDialog] = useState<{ index: number; heading: string; synopsis: string; status: SceneStatus | null }>()
   const [sceneDialog, setSceneDialog] = useState<{ index: number; heading: string; label: string; fixed: boolean; others: string[] }>()
+  const [variablesOpen, setVariablesOpen] = useState(false)
   const [linkDialog, setLinkDialog] = useState<{ index: number; choice: string; scenes: SceneOption[]; current: number | null; linked: boolean }>()
   const [searchMode, setSearchMode] = useState<'find' | 'replace'>()
   const [renaming, setRenaming] = useState<{ docs: PMNode[]; initial?: string }>()
@@ -464,6 +467,7 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
             ...(kinds.includes('choice') ? [
               { label: 'Choice leads to…', icon: <Waypoints size={16} />, separated: true, disabled: !editorState?.choice, run: openChoiceLink },
               { label: 'Go to linked scene', disabled: editorState?.target == null, run: () => { if (editor && editorState) goToTarget(editor, editorState.index) } },
+              { label: 'Variables…', icon: <Variable size={16} />, run: () => setVariablesOpen(true) },
             ] : []),
             { label: 'Synopsis and status…', icon: <NotebookPen size={16} />, separated: true,
               disabled: !editorState?.heading || !outlineKinds.includes(editorState.kind), run: () => { if (editorState) openDetails(editorState.index) } },
@@ -593,6 +597,8 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
       if (editor) setHeadingDetails(editor, detailsDialog.index, synopsis, status)
       setDetailsDialog(undefined)
     }} />}
+    {variablesOpen && <VariablesDialog variables={draft.variables ?? []} uses={variableUses(draft.tabs.flatMap(item => item.blocks), draft.variables)}
+      onClose={() => setVariablesOpen(false)} onSave={variables => { onProject({ variables: variables.length ? variables : undefined }); setVariablesOpen(false) }} />}
     {linkDialog && <ChoiceLinkDialog {...linkDialog} onClose={() => setLinkDialog(undefined)} onSave={scene => {
       if (editor) setChoiceTarget(editor, linkDialog.index, scene)
       setLinkDialog(undefined)

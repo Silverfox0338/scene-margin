@@ -50,8 +50,8 @@ The Game narrative format has Choice and Outcome elements, but a choice doesn't 
 
 | Step | What it adds |
 |---|---|
-| **Branching** | Each scene becomes a node. A choice names the scene it leads to, with autocomplete and click to jump there. Renaming or moving a scene keeps its links. The sidebar warns about broken links, dead ends and scenes nothing leads to. |
-| **Conditions and variables** | Choices that appear only when a condition holds, such as `[if has_key]`, and outcomes that change a variable, such as `gold += 5`. A variables panel lists each variable's type and starting value, and flags any used but never defined. |
+| **Branching** (in progress) | Each scene becomes a node. A choice names the scene it leads to, with autocomplete and click to jump there. Renaming or moving a scene keeps its links. The sidebar warns about broken links, dead ends and scenes nothing leads to. |
+| **Conditions and variables** (in progress) | Choices that appear only when a condition holds, such as `[if has_key]`, and outcomes that change a variable, such as `gold += 5`. A variables panel lists each variable's type and starting value, and flags any used but never defined. |
 | **Playtest** | Play the script from any scene, pick choices and watch the variables change, to find broken logic before it reaches a game engine. |
 | **Path checks** | The export check lists scenes no path reaches and choices whose conditions can never be true. |
 | **Narrative export as JSON** | A plain graph of scenes, lines, choices and conditions, for engines and tools of your own. |
