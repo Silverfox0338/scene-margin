@@ -4,6 +4,7 @@ All notable changes to Scene Margin are listed here. Versions follow [semantic v
 
 ## Unreleased
 
+- **Color palette.** Text color and highlight color now open a grid of 80 colors: a row of grays, a row of bright colors, and three lighter and three darker shades of each. The current color is ticked, and the arrow keys move around the grid.
 - **A format per tab.** Right-click a tab and choose **Format…** to write that tab alone in another format. Its elements convert to their nearest match, and it's laid out, printed and exported in that format.
 - **Tab menu fix.** A tab's options menu is no longer cut off by the narrow tabs panel, and right-clicking a tab opens it.
 - **Custom dictionary.** Spell check no longer marks character names, and **Spelling and grammar** has a list of other words to accept, saved with each script. In the desktop app, **Add to dictionary** in the right-click menu adds to that list.

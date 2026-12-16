@@ -55,7 +55,7 @@ Freeform scripts skip the element rules, apart from Tab.
 
 ## Formatting and editing
 
-- Bold, italic, underline, strikethrough, highlights and text color (presets or a custom hex color).
+- Bold, italic, underline, strikethrough, highlights and text color, picked from a grid of 80 colors (ten hues in grays, bright, and three light and three dark shades) or a custom hex color.
 - Paragraph alignment, styles, spacing and indentation.
 - Font family and size, zoom, and a format painter.
 - Bulleted and numbered lists and checklists.
