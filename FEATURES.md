@@ -65,7 +65,8 @@ Freeform scripts skip the element rules, apart from Tab.
 
 ## Projects and tabs
 
-- **Tabs.** A project can hold many document tabs. Create, rename, duplicate, reorder or nest them under **Tabs**. Each tab has its own text, outline, Find results and undo history.
+- **Tabs.** A project can hold many document tabs. Create, rename, duplicate, reorder or nest them under **Tabs**. Each tab has its own text, outline, Find results and undo history. Right-click a tab, or use its **...** button, for its options.
+- **A format per tab.** **Format…** in a tab's options writes that tab alone in another format, such as a podcast episode inside a film project. Each element becomes its nearest match, such as Character to Speaker or Scene heading to Segment, and the tab is laid out, printed and exported in its own format. Choosing the project's format again puts it back.
 - **Side by side.** Open two tabs at once with the split button, **View → Two tabs side by side**, or **Open side by side** in a tab's options. Both sides can be edited, and the toolbar, menus and panels follow the side you're writing in. Drag the border to resize. On small screens the two sides stack.
 - **Outline.** Jump between scenes from the outline, and drag a scene to move it with everything in it. Dragging an act moves all its scenes, and an act always lands between acts. With an outline item focused, **Alt+Up** and **Alt+Down** move it one place. Undo reverses a move.
 - **Synopsis and status.** Give any heading a short synopsis and a status (Outlined, Drafted, Needs work or Done) with the note button beside it in the outline, or **Format → Synopsis and status…**. Both show in the outline and are never printed. Final Draft keeps scene synopses as scene summaries, both ways.

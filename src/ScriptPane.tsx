@@ -1,11 +1,11 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { EditorContent, useEditorState, type Editor } from '@tiptap/react'
 import { FileText, X } from 'lucide-react'
 import { orderedTabs } from './documentTabs'
 import { useScriptEditor } from './editor'
 import { EditorMenu } from './EditorMenu'
 import type { ExtraWords } from './autocomplete'
-import type { Block, DocumentTab, Draft } from './model'
+import { tabTemplate, type Block, type DocumentTab, type Draft } from './model'
 import { pageGap, pixels, type PageSetup } from './page'
 import type { LayoutOptions } from './pageLayout'
 import { PageSheets, pagesHeight, pageStyle, TitleSheet, usePages } from './PageView'
@@ -24,8 +24,12 @@ export function ScriptPane({ draft, tab, slot, active, beside, options, paged, r
   onReport: (slot: 0 | 1, report?: PaneReport) => void; onActivate: () => void; onChoose: (id: string) => void; onClose: () => void;
   onEdit: (tabId: string, blocks: Block[]) => void; onPage: (page: PageSetup) => void; onTitle: () => void;
 }) {
-  const { page, format } = options
-  const editor = useScriptEditor(draft.template, tab, draft.tabs, onEdit, active, words, draft.dictionary)
+  // A tab with its own format is laid out and written in that format. Writer gives the pane a new editor when it changes.
+  const template = tabTemplate(draft, tab)
+  const { page } = options
+  const format = template.format
+  options = useMemo(() => ({ ...options, format }), [options, format])
+  const editor = useScriptEditor(template, tab, draft.tabs, onEdit, active, words, draft.dictionary)
   const position = useEditorState({ editor, selector: ({ editor }) => editor?.state.selection.from }) ?? 0
   const starts = usePages(editor, tab.id, options, paged)
   const scroller = useRef<HTMLElement>(null)

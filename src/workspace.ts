@@ -235,10 +235,11 @@ export function useWorkspace() {
       ? { ...tab, comments, blocks: blocks ?? tab.blocks } : tab) })
   }
 
-  function updateTabs(id: string, tabs: DocumentTab[]) {
+  /** Changes the tabs' names, order and settings. Their text stays as saved, apart from any tab given in replaced. */
+  function updateTabs(id: string, tabs: DocumentTab[], replaced: Record<string, Block[]> = {}) {
     const current = draftList.current.find(item => item.id === id)
     if (!current) return
-    const content = new Map(current.tabs.map(tab => [tab.id, tab.blocks]))
+    const content = new Map(current.tabs.map(tab => [tab.id, replaced[tab.id] ?? tab.blocks]))
     save({ ...current, tabs: tabs.map(tab => ({ ...tab, blocks: content.get(tab.id) ?? tab.blocks })) })
   }
 

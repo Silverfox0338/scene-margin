@@ -35,7 +35,7 @@ import { RenameCharacter } from './RenameCharacter'
 import { cueKinds, cueName, renameEdits } from './characters'
 import { editTabs, tabDoc } from './projectSearch'
 import { clearFormatting, removeCommentAnchor, revealComment } from './editorActions'
-import { alignments, blockNames, outlineKinds, textFormats, type Block, type DocumentTab, type Draft, type SceneStatus, type ScriptComment } from './model'
+import { alignments, blockNames, outlineKinds, textFormats, type Block, type DocumentTab, type Draft, type SceneStatus, type ScriptComment, tabTemplate } from './model'
 import { PluginDialogs, PluginToolsPanel, snippetsFor } from './PluginTools'
 import { shortcutOwners, showShortcut, suits, type CommandMenu, type Installed } from './plugins'
 import { usePlugins, type PluginHost } from './usePlugins'
@@ -94,7 +94,7 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
   draft: Draft; tab: DocumentTab; split?: SplitView; status: SaveStatus; plugins: Installed[]; host: PluginHost;
   onEdit: (tabId: string, blocks: Block[]) => void; onRename: (name: string) => void;
   onProject: (changes: Partial<Draft>) => void;
-  onTabs: (tabs: DocumentTab[]) => void; onTabContents: (contents: Record<string, Block[]>) => void; onSelectTab: (id: string, split?: SplitView) => void;
+  onTabs: (tabs: DocumentTab[], replaced?: Record<string, Block[]>) => void; onTabContents: (contents: Record<string, Block[]>) => void; onSelectTab: (id: string, split?: SplitView) => void;
   onComments: (tabId: string, comments: ScriptComment[], blocks?: Block[]) => void;
 }) {
   const server = useServer()
@@ -145,7 +145,9 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
   const [searchMode, setSearchMode] = useState<'find' | 'replace'>()
   const [renaming, setRenaming] = useState<{ docs: PMNode[]; initial?: string }>()
   const searchField = useRef<HTMLInputElement>(null)
-  const { kinds, format } = draft.template
+  // The open tab may have a format of its own.
+  const template = tabTemplate(draft, tab)
+  const { kinds, format } = template
   /** Scripts with character names and dialogue can put two speeches side by side. */
   const speaks = kinds.includes('character') && kinds.includes('dialogue')
   /** Scripts with character or speaker cues can rename who speaks. */
@@ -167,7 +169,8 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
   const modifier = isMac ? '⌘' : 'Ctrl'
 
   const narrow = useNarrow()
-  const page = useMemo(() => draft.page ?? formatPage(format), [draft.page, format])
+  // Paper and margins belong to the project, so every tab shares them.
+  const page = useMemo(() => draft.page ?? formatPage(draft.template.format), [draft.page, draft.template.format])
   const sceneNumbers = !!draft.sceneNumbers
   const layoutOptions = useMemo(() => ({ page, format, sceneNumbers }), [page, format, sceneNumbers])
   const paged = (appearance.view ?? (narrow ? 'continuous' : 'pages')) === 'pages'
@@ -331,6 +334,8 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
     if (losses.length) setPendingExport({ format, losses, run })
     else run()
   }
+  /** A single tab exports in its own format. */
+  const exported = (all: boolean): Draft => all ? draft : { ...draft, template }
   function exportText(all = false) {
     checked('Plain text', checkPlainText(draft, all ? tabsInOrder(draft) : [tab]), () => writeText(all))
   }
@@ -341,11 +346,11 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
   }
   function exportScript(all = false) {
     const tabs = all ? tabsInOrder(draft) : [tab]
-    checked('Final Draft', checkFinalDraft(draft, tabs), () => download(`${fileName(draft)}.fdx`, exportFinalDraft(draft, tabs), 'application/xml;charset=utf-8'))
+    checked('Final Draft', checkFinalDraft(exported(all), tabs), () => download(`${fileName(draft)}.fdx`, exportFinalDraft(exported(all), tabs), 'application/xml;charset=utf-8'))
   }
   function exportDocx(all = false) {
     const tabs = all ? tabsInOrder(draft) : [tab]
-    checked('Word', checkWord(draft, tabs), () => downloadBytes(`${fileName(draft)}.docx`, exportWord(draft, tabs), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'))
+    checked('Word', checkWord(exported(all), tabs), () => downloadBytes(`${fileName(draft)}.docx`, exportWord(exported(all), tabs), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'))
   }
   function printDocument(all = false) {
     flushSync(() => setPrinting(all ? 'all' : 'tab'))
@@ -509,7 +514,7 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
     <main className={`workspace ${other ? 'split' : ''}`} aria-label="Writing workspace" style={{ '--first': `${share}fr`, '--second': `${1 - share}fr` } as CSSProperties}>
       {panes.map(({ slot, tab: shown }, order) => <Fragment key={slot}>
         {!!order && <PaneDivider share={share} stacked={stacked} onChange={setShare} />}
-        <ScriptPane draft={draft} tab={shown} slot={slot} active={slot === active} beside={other && (shown === tab ? other : tab)} options={layoutOptions} paged={paged}
+        <ScriptPane key={tabTemplate(draft, shown).format} draft={draft} tab={shown} slot={slot} active={slot === active} beside={other && (shown === tab ? other : tab)} options={layoutOptions} paged={paged}
           rulers={paged && appearance.rulers && !narrow && !focus} narrow={narrow} zoom={zoom} words={words} typewriter={!!appearance.typewriter} onEdit={onEdit} onPage={next => onProject({ page: next })} onTitle={() => openPanel('page')}
           onReport={report} onActivate={() => { if (other) selectTab(other.id) }} onChoose={goToTab} onClose={() => closePane(slot)}
           notice={slot === active && <>
@@ -550,7 +555,7 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
       <div className="document-status">{draft.tabs.length > 1 && !focus && <button className="status-tab" title={tab.name} onClick={toggleOutline}>{tab.name}</button>}<span>Page {Math.min(currentPage, pageCount)} of {pageCount}</span><span>{wordCount.toLocaleString()} {wordCount === 1 ? 'word' : 'words'}</span>
         {!focus && tools.enabled.flatMap(plugin => plugin.status.map(item => ({ plugin, item, text: tools.live[plugin.id]?.status[item.id] }))).filter(({ text }) => text).map(({ plugin, item, text }) =>
           <span key={`${plugin.id}/${item.id}`} className="plugin-status" title={`${item.label} (${plugin.name})`}>{text}</span>)}</div>
-      <div className="document-status"><span className="status-format"><FormatIcon format={format} size={13} />{draft.template.name}</span>
+      <div className="document-status"><span className="status-format"><FormatIcon format={format} size={13} />{template.name}</span>
         <label className="tool-select"><span className="sr-only">Zoom</span><select value={zoom} onChange={event => setZoom(Number(event.target.value))}>
           <option value={0}>Fit</option>{zoomOptions.map(item => <option key={item} value={item}>{item}%</option>)}
         </select><ChevronDown size={12} /></label></div>

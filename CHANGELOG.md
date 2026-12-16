@@ -4,6 +4,8 @@ All notable changes to Scene Margin are listed here. Versions follow [semantic v
 
 ## Unreleased
 
+- **A format per tab.** Right-click a tab and choose **Format…** to write that tab alone in another format. Its elements convert to their nearest match, and it's laid out, printed and exported in that format.
+- **Tab menu fix.** A tab's options menu is no longer cut off by the narrow tabs panel, and right-clicking a tab opens it.
 - **Custom dictionary.** Spell check no longer marks character names, and **Spelling and grammar** has a list of other words to accept, saved with each script. In the desktop app, **Add to dictionary** in the right-click menu adds to that list.
 - **Typewriter scrolling.** **View → Typewriter scrolling** keeps the line being typed at the same height on screen.
 - **Opens offline, and installable.** The site keeps a copy of itself in the browser, so it opens while the server is down, and browsers can install it as an app over HTTPS.

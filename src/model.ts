@@ -45,7 +45,9 @@ export type Format = 'film' | 'tv' | 'stage' | 'podcast' | 'video' | 'game' | 'f
 export type Template = {
   id: string; format: Format; name: string; description: string; kinds: Kind[]; blocks: Block[]
 }
-export type DocumentTab = { id: string; name: string; parentId: string | null; blocks: Block[]; comments?: ScriptComment[] }
+export type DocumentTab = { id: string; name: string; parentId: string | null; blocks: Block[]; comments?: ScriptComment[];
+  /** A format for this tab alone, such as a podcast episode in a film project. Without it, the tab uses the project's. */
+  format?: Format }
 export type Draft = { id: string; name: string; template: Template; tabs: DocumentTab[]; updatedAt: number; revision?: string;
   page?: PageSetup; titlePage?: TitlePage; sceneNumbers?: boolean;
   /** Words spell check should accept in this script, such as invented names. */
@@ -100,6 +102,49 @@ export const templates: Template[] = [
     kinds: ['action', 'line', 'title', 'section', 'bullet', 'numbered', 'scene', 'direction'], blocks: [{ kind: 'action', text: '' }],
   },
 ]
+
+/** The format and element types a tab is written in: its own format if it has one, or the project's. */
+export function tabTemplate(draft: Pick<Draft, 'template'>, tab: Pick<DocumentTab, 'format'>): Template {
+  if (!tab.format || tab.format === draft.template.format) return draft.template
+  return templates.find(template => template.format === tab.format) ?? draft.template
+}
+
+/** For each element type, the types that play the same part in other formats, closest first. */
+const counterparts: Partial<Record<Kind, Kind[]>> = {
+  scene: ['scene', 'segment', 'shot', 'section'], segment: ['segment', 'scene', 'shot', 'section'], shot: ['shot', 'scene', 'segment', 'section'],
+  act: ['act', 'section', 'title', 'segment', 'scene'], section: ['section', 'act', 'segment', 'scene', 'shot'], title: ['title', 'act', 'section', 'segment', 'scene'],
+  character: ['character', 'speaker'], speaker: ['speaker', 'character'],
+  dialogue: ['dialogue', 'voiceover', 'line'], voiceover: ['voiceover', 'dialogue', 'line'], line: ['line', 'dialogue', 'voiceover'],
+  action: ['action', 'direction'], direction: ['direction', 'action'], parenthetical: ['parenthetical', 'direction'],
+  transition: ['transition'], audio: ['audio'], screen: ['screen'], choice: ['choice'], outcome: ['outcome'],
+}
+
+/** The element type that does the same job in a format with these types, or its ordinary paragraph. */
+export function convertKind(kind: Kind, kinds: Kind[]): Kind {
+  if (kinds.includes(kind) || isListKind(kind) || embedKinds.includes(kind)) return kind
+  return counterparts[kind]?.find(item => kinds.includes(item)) ?? plainKind(kinds)
+}
+
+/**
+ * Moves blocks into a format with these element types, each becoming its nearest match. Details only some types
+ * can carry, such as a scene number, stay where the new type allows them. Dual dialogue splits into one speech after
+ * the other where the format has no speakers.
+ */
+export function convertBlocks(blocks: Block[], kinds: Kind[]): Block[] {
+  const speaks = speechKinds.every(kind => kinds.includes(kind))
+  return blocks.flatMap((block): Block[] => {
+    if (block.dual) {
+      const sides = block.dual.map(side => convertBlocks(side, kinds))
+      return speaks ? [{ ...block, dual: [sides[0], sides[1]] }] : [...sides[0], ...sides[1]]
+    }
+    if (block.table) return [{ ...block, table: { ...block.table, rows: block.table.rows.map(row => row.map(cell => ({ ...cell, blocks: convertBlocks(cell.blocks, kinds) }))) } }]
+    const kind = convertKind(block.kind, kinds)
+    if (kind === block.kind) return [block]
+    const { sceneNumber, synopsis, status, ...rest } = block
+    return [{ ...rest, kind, ...(kind === 'scene' && sceneNumber ? { sceneNumber } : {}),
+      ...(outlineKinds.includes(kind) ? { ...(synopsis ? { synopsis } : {}), ...(status ? { status } : {}) } : {}) }]
+  })
+}
 
 /** The ordinary paragraph of a format. */
 export const plainKind = (kinds: Kind[]): Kind => kinds.includes('action') ? 'action' : kinds.includes('direction') ? 'direction' : kinds[0]
