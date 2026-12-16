@@ -65,14 +65,15 @@ Freeform scripts skip the element rules, apart from Tab.
 
 - **Tabs.** A project can hold many document tabs. Create, rename, duplicate, reorder or nest them under **Tabs**. Each tab has its own text, outline, Find results and undo history.
 - **Side by side.** Open two tabs at once with the split button, **View → Two tabs side by side**, or **Open side by side** in a tab's options. Both sides can be edited, and the toolbar, menus and panels follow the side you're writing in. Drag the border to resize. On small screens the two sides stack.
-- **Outline.** Jump between scenes from the outline.
+- **Outline.** Jump between scenes from the outline, and drag a scene to move it with everything in it. Dragging an act moves all its scenes, and an act always lands between acts. With an outline item focused, **Alt+Up** and **Alt+Down** move it one place. Undo reverses a move.
+- **Synopsis and status.** Give any heading a short synopsis and a status (Outlined, Drafted, Needs work or Done) with the note button beside it in the outline, or **Format → Synopsis and status…**. Both show in the outline and are never printed. Final Draft keeps scene synopses as scene summaries, both ways.
 
 ## Import and export
 
 | Format | Import | Export | Notes |
 |---|---|---|---|
 | Final Draft (`.fdx`) | Yes | Yes | Elements, text styles, title page, scene numbers (including 12A), dual dialogue, paper size and margins both ways. Script notes become comments, and comments go back out as script notes. Revision marks are left out. |
-| Word (`.docx`) | Yes | No | Read in the browser into an editable Freeform script: headings, emphasis, colors, highlights, lists, alignment, indents and tables. |
+| Word (`.docx`) | Yes | Yes | Export lays the script out as it looks in Scene Margin: one Word style per element (Scene heading, Character, Dialogue and so on), the page size, margins and page numbers, the title page, scene numbers in the margin, dual dialogue side by side, tables, lists, images and links. Several tabs each start a new page under their name. Comments, synopses and statuses are left out. A Word file Scene Margin exported imports back as the same script. Other Word files import as an editable Freeform script with headings, emphasis, colors, highlights, lists, alignment, indents, tables, links and pictures. |
 | Fountain | Yes | Yes | With the included Fountain plugin. Keeps scene numbers and dual dialogue. |
 | Plain text | No | Yes | Script text only. Dual dialogue is written one speech after the other. |
 | Print / PDF | No | Yes | Through the browser's print dialog, with formatting kept. |

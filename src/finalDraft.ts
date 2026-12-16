@@ -1,5 +1,5 @@
 import { orderedTabs } from './documentTabs'
-import { alignments, createDraft, dualLimit, fontFamilies, speechKinds, isListKind, mainTab, newId, normalizeColor, templates, within, type Alignment, type Block, type DocumentTab, type DualDialogue, type Draft, type Kind, type ScriptComment, type TextFormat, type TextSpan } from './model'
+import { alignments, createDraft, dualLimit, fontFamilies, outlineKinds, speechKinds, isListKind, mainTab, newId, normalizeColor, synopsisLimit, templates, within, type Alignment, type Block, type DocumentTab, type DualDialogue, type Draft, type Kind, type ScriptComment, type TextFormat, type TextSpan } from './model'
 import { formatPage, resizePage, type PageSetup, type TitlePage } from './page'
 import { cleanSceneNumber, sceneLabels } from './sceneNumbers'
 import { tableLines } from './tableModel'
@@ -17,6 +17,13 @@ const styleNames: [TextFormat, string][] = [['bold', 'Bold'], ['italic', 'Italic
 
 const direct = (element: Element | undefined, tag: string) => Array.from(element?.children ?? []).filter(child => child.localName === tag)
 const first = (element: Element | undefined, tag: string) => direct(element, tag)[0]
+
+/** A scene heading's summary, which Final Draft keeps in its scene properties. */
+function readSummary(paragraph: Element) {
+  const lines = direct(first(first(paragraph, 'SceneProperties'), 'Summary'), 'Paragraph')
+    .map(line => direct(line, 'Text').map(text => text.textContent ?? '').join('').replace(/\r\n?/g, '\n'))
+  return lines.join('\n').trim().slice(0, synopsisLimit)
+}
 
 /** Final Draft writes 16 bits for each color channel. */
 function readColor(value: string | null) {
@@ -218,6 +225,8 @@ export async function importFinalDraft(file: File): Promise<{ draft: Draft; note
       const block = readParagraph(paragraph, capitals)
       const number = cleanSceneNumber(paragraph.getAttribute('Number'))
       if (block.kind === 'scene' && block.text.trim() && number) { block.sceneNumber = number; numbered.push(block) }
+      const summary = outlineKinds.includes(block.kind) ? readSummary(paragraph) : ''
+      if (summary) block.synopsis = summary
       sources.set(paragraph, block)
       blocks.push(block)
       if (blocks.length + count > 20_000) throw new Error('This Final Draft file has too many paragraphs.')
@@ -260,7 +269,7 @@ function writeText(text: string, span?: TextSpan) {
   return `<Text${attributes.map(item => ` ${item}`).join('')}>${escape(text)}</Text>`
 }
 
-function writeParagraph(type: string, block: Pick<Block, 'text' | 'spans' | 'alignment'>, extra = '', prefix = '') {
+function writeParagraph(type: string, block: Pick<Block, 'text' | 'spans' | 'alignment'>, extra = '', prefix = '', inside = '') {
   const { text, spans = [], alignment } = block
   const pieces: string[] = prefix ? [writeText(prefix)] : []
   let end = 0
@@ -271,7 +280,7 @@ function writeParagraph(type: string, block: Pick<Block, 'text' | 'spans' | 'ali
   }
   if (end < text.length || !pieces.length) pieces.push(writeText(text.slice(end)))
   const aligned = alignment ? ` Alignment="${alignment === 'justify' ? 'Full' : alignment[0].toUpperCase() + alignment.slice(1)}"` : ''
-  return `<Paragraph${aligned}${extra} Type="${type}">${pieces.join('')}</Paragraph>`
+  return `<Paragraph${aligned}${extra} Type="${type}">${inside}${pieces.join('')}</Paragraph>`
 }
 
 /** Writes one tab, or several in order. checkFinalDraft says beforehand what Final Draft has no place for. */
@@ -290,9 +299,11 @@ export function exportFinalDraft(draft: Draft, tabs: DocumentTab[]) {
     }
     offset += prefix.length + block.text.length + 1
   }
-  const paragraph = (type: string, block: Pick<Block, 'text' | 'spans' | 'alignment'>, extra = '', prefix = '') => {
+  const paragraph = (type: string, block: Pick<Block, 'text' | 'spans' | 'alignment' | 'synopsis'>, extra = '', prefix = '') => {
     place(block, prefix)
-    return writeParagraph(type, block, extra, prefix)
+    const summary = type === 'Scene Heading' && block.synopsis
+      ? `<SceneProperties><Summary>${block.synopsis.split('\n').map(line => `<Paragraph><Text>${escape(line)}</Text></Paragraph>`).join('')}</Summary></SceneProperties>` : ''
+    return writeParagraph(type, block, extra, prefix, summary)
   }
   const paragraphs = blocks.flatMap((block, index) => {
     const { kind } = block

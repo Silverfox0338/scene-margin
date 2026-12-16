@@ -67,3 +67,25 @@ jobs:
           name: test-results-${{ runner.os }}
           path: test-results/
           retention-days: 7
+
+  desktop:
+    # Drives the Electron app in both modes. Only Windows for now, where the desktop app has been tested.
+    name: Desktop app tests (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run test:desktop
+      - name: Keep the test report when something fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-desktop
+          path: test-results/
+          retention-days: 7

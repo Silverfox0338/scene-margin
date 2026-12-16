@@ -46,6 +46,8 @@ const settings = {
     .map(folder => folder.trim()).filter(Boolean).map(folder => resolve(folder)),
   // How many daily copies each backup folder keeps.
   backupKeep: Number(optional('backup-keep', 'SCENEMARGIN_BACKUP_KEEP') ?? 14),
+  // Set by the desktop app, which runs this server privately and passes each request on with this secret.
+  desktopToken: process.env.SCENEMARGIN_DESKTOP_TOKEN || undefined,
 }
 function refuseSettings(message) {
   console.error(message)
@@ -155,7 +157,14 @@ function sessionToken(request) {
   const cookie = (request.headers.cookie ?? '').split(';').map(item => item.trim()).find(item => item.startsWith(`${cookieName}=`))
   return cookie ? hashToken(cookie.slice(cookieName.length + 1)) : undefined
 }
+/** The desktop app signs every request with its secret instead of a passphrase, since only it can reach this server. */
+function fromDesktop(request) {
+  const given = request.headers['x-scenemargin-desktop']
+  if (!settings.desktopToken || typeof given !== 'string') return false
+  return timingSafeEqual(Buffer.from(hashToken(given), 'hex'), Buffer.from(hashToken(settings.desktopToken), 'hex'))
+}
 function signedIn(request) {
+  if (fromDesktop(request)) return true
   const token = sessionToken(request)
   const session = token && sql('SELECT seen FROM sessions WHERE token = ?').get(token)
   if (!session || session.seen < Date.now() - sessionDays * day) return false
@@ -360,7 +369,7 @@ async function readBody(request) {
 async function api(request, path) {
   const { method } = request
   const route = `${method} ${path}`
-  if (route === 'GET /status') return { server: 'scenemargin', configured: !!passphrase(), signedIn: signedIn(request) }
+  if (route === 'GET /status') return { server: 'scenemargin', configured: !!settings.desktopToken || !!passphrase(), signedIn: signedIn(request) }
 
   if (route === 'POST /setup') {
     const text = readPassphrase(await readBody(request))
@@ -602,6 +611,8 @@ server.on('listening', () => {
     if (sameDrive) console.warn(`${folder} is on the same drive as the scripts, so it won't protect them if that drive fails.`)
   }
   upkeep()
+  // Tells the desktop app which port was free.
+  process.parentPort?.postMessage({ listening: server.address().port })
 })
 listen()
 setInterval(upkeep, 60 * minute).unref()
@@ -622,3 +633,4 @@ function stop() {
 }
 process.on('SIGTERM', stop)
 process.on('SIGINT', stop)
+process.parentPort?.on('message', ({ data }) => { if (data === 'stop') stop() })

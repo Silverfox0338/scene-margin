@@ -2,11 +2,14 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSPr
 import { flushSync } from 'react-dom'
 import { useEditorState } from '@tiptap/react'
 import type { Node as PMNode } from '@tiptap/pm/model'
-import { History, Info, AlignCenter, AlignJustify, AlignLeft, AlignRight, ArrowDownToLine, ArrowDownRight, AudioLines, Bold, Braces, Captions, Check, ChevronDown, CircleAlert, Clapperboard, Columns2, Command as CommandIcon, FilePenLine, FileText, Film, FolderOpen, Hash, Highlighter, ImagePlus, Italic, Keyboard, ListChecks, Maximize, MessageSquare, Minimize, PanelLeft, PanelRight, Plus, Printer, Puzzle, Redo2, Ruler, Search, Strikethrough, Table, Underline, Undo2, UserRound, X } from 'lucide-react'
+import { History, Info, AlignCenter, AlignJustify, AlignLeft, AlignRight, ArrowDownToLine, ArrowDownRight, AudioLines, Bold, Braces, Captions, Check, ChevronDown, CircleAlert, Clapperboard, Columns2, Command as CommandIcon, FilePenLine, FileText, Film, FolderOpen, Hash, Highlighter, ImagePlus, Italic, Keyboard, ListChecks, Maximize, MessageSquare, Minimize, FileType, NotebookPen, PanelLeft, PanelRight, Plus, Printer, Puzzle, Redo2, Ruler, Search, Strikethrough, Table, Underline, Undo2, UserRound, X } from 'lucide-react'
 import type { ExtraWords } from './autocomplete'
 import { Dialog, FormatIcon } from './dialogs'
-import { checkFinalDraft, checkPlainText, type ExportLoss } from './exportCheck'
-import { editorBlocks, hasFixedScenes, insertBlocks, jumpTo, setAlignment, setKind, setSceneNumbers } from './editor'
+import { checkFinalDraft, checkPlainText, checkWord, type ExportLoss } from './exportCheck'
+import { exportWord } from './exportWord'
+import { editorBlocks, hasFixedScenes, insertBlocks, jumpTo, moveBlocks, setHeadingDetails, setAlignment, setKind, setSceneNumbers } from './editor'
+import { sectionEnd } from './sceneMove'
+import { HeadingDetails } from './HeadingDetails'
 import { SceneNumberDialog } from './SceneNumberDialog'
 import { AboutDialog } from './About'
 import { sceneLabels } from './sceneNumbers'
@@ -31,11 +34,11 @@ import { RenameCharacter } from './RenameCharacter'
 import { cueKinds, cueName, renameEdits } from './characters'
 import { editTabs, tabDoc } from './projectSearch'
 import { clearFormatting, removeCommentAnchor, revealComment } from './editorActions'
-import { alignments, blockNames, textFormats, type Block, type DocumentTab, type Draft, type ScriptComment } from './model'
+import { alignments, blockNames, outlineKinds, textFormats, type Block, type DocumentTab, type Draft, type SceneStatus, type ScriptComment } from './model'
 import { PluginDialogs, PluginToolsPanel, snippetsFor } from './PluginTools'
 import { shortcutOwners, showShortcut, suits, type CommandMenu, type Installed } from './plugins'
 import { usePlugins, type PluginHost } from './usePlugins'
-import { backup, download, fileName } from './storage'
+import { backup, download, downloadBytes, fileName } from './storage'
 import { setAppearance, themeLabels, themes, useAppearance } from './appearance'
 import './editor.css'
 import './pages.css'
@@ -135,6 +138,7 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
   const [zoom, setZoom] = useState(0)
   const [writerNotice, setWriterNotice] = useState('')
   const [pendingExport, setPendingExport] = useState<{ format: string; losses: ExportLoss[]; run: () => void }>()
+  const [detailsDialog, setDetailsDialog] = useState<{ index: number; heading: string; synopsis: string; status: SceneStatus | null }>()
   const [sceneDialog, setSceneDialog] = useState<{ index: number; heading: string; label: string; fixed: boolean; others: string[] }>()
   const [searchMode, setSearchMode] = useState<'find' | 'replace'>()
   const [renaming, setRenaming] = useState<{ docs: PMNode[]; initial?: string }>()
@@ -328,9 +332,19 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
     const tabs = all ? tabsInOrder(draft) : [tab]
     checked('Final Draft', checkFinalDraft(draft, tabs), () => download(`${fileName(draft)}.fdx`, exportFinalDraft(draft, tabs), 'application/xml;charset=utf-8'))
   }
+  function exportDocx(all = false) {
+    const tabs = all ? tabsInOrder(draft) : [tab]
+    checked('Word', checkWord(draft, tabs), () => downloadBytes(`${fileName(draft)}.docx`, exportWord(draft, tabs), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'))
+  }
   function printDocument(all = false) {
     flushSync(() => setPrinting(all ? 'all' : 'tab'))
     try { window.print() } finally { setPrinting(undefined) }
+  }
+  function openDetails(index: number) {
+    if (!editor) return
+    const block = editorBlocks(editor)[index]
+    if (!block || !outlineKinds.includes(block.kind) || !block.text.trim()) return
+    setDetailsDialog({ index, heading: block.text, synopsis: block.synopsis ?? '', status: block.status ?? null })
   }
   function openSceneNumber() {
     if (!editor) return
@@ -404,6 +418,8 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
             { label: 'Clear formatting', run: () => { if (editor) clearFormatting(editor) } },
             ...(speaks ? [{ label: editorState?.dual === 'split' ? 'Undo dual dialogue' : 'Dual dialogue', icon: <Columns2 size={16} />, separated: true,
               disabled: !editorState?.dual, run: () => { if (editor) toggleDual(editor) } }] : []),
+            { label: 'Synopsis and status…', icon: <NotebookPen size={16} />, separated: true,
+              disabled: !editorState?.heading || !outlineKinds.includes(editorState.kind), run: () => { if (editorState) openDetails(editorState.index) } },
             ...(isScreenplay(format) ? [
               { label: 'Scene number…', icon: <Hash size={16} />, separated: true, disabled: !sceneNumbers || editorState?.kind !== 'scene' || !editorState.heading, run: openSceneNumber },
               { label: 'Keep current scene numbers', disabled: !sceneNumbers, run: keepSceneNumbers },
@@ -434,10 +450,12 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
         <EditorMenu label="Export" icon={<ArrowDownToLine size={16} />} extraClass="export-control" items={[
           { label: draft.tabs.length > 1 ? 'Plain text (current tab)' : 'Plain text', icon: <FileText size={16} />, run: () => exportText() },
           { label: draft.tabs.length > 1 ? 'Final Draft (current tab)' : 'Final Draft (.fdx)', icon: <Clapperboard size={16} />, run: () => exportScript() },
+          { label: draft.tabs.length > 1 ? 'Word (current tab)' : 'Word (.docx)', icon: <FileType size={16} />, run: () => exportDocx() },
           { label: draft.tabs.length > 1 ? 'Print current tab' : 'Print or save as PDF', icon: <Printer size={16} />, run: () => printDocument() },
           ...(draft.tabs.length > 1 ? [
             { label: 'Plain text (all tabs)', icon: <FileText size={16} />, run: () => exportText(true) },
             { label: 'Final Draft (all tabs)', icon: <Clapperboard size={16} />, run: () => exportScript(true) },
+            { label: 'Word (all tabs)', icon: <FileType size={16} />, run: () => exportDocx(true) },
             { label: 'Print all tabs', icon: <Printer size={16} />, run: () => printDocument(true) },
           ] : []),
           ...tools.enabled.flatMap(plugin => plugin.exporters.map(exporter => ({ label: `${exporter.label} (.${exporter.extension})`, icon: <Puzzle size={16} />, disabled: tools.busy, run: () => tools.exportWith(plugin, exporter) }))),
@@ -458,6 +476,11 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
     {outlineOpen && <DocumentSidebar draft={draft} tab={tab} beside={other} onOpenBeside={openBeside} index={editorState?.index} onChange={onTabs} onSelect={goToTab} onClose={() => setOutlineOpen(false)} onJump={index => {
       closeOnPhone()
       if (editor) jumpTo(editor, index)
+    }} onDetails={openDetails} onMove={(heading, target, keyboard) => {
+      if (!editor) return
+      const blocks = editorBlocks(editor)
+      if (!blocks[heading]) return
+      return moveBlocks(editor, heading, sectionEnd(blocks, heading), target, !keyboard)
     }} />}
     <main className={`workspace ${other ? 'split' : ''}`} aria-label="Writing workspace" style={{ '--first': `${share}fr`, '--second': `${1 - share}fr` } as CSSProperties}>
       {panes.map(({ slot, tab: shown }, order) => <Fragment key={slot}>
@@ -512,6 +535,10 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
         <button className="button primary" onClick={() => { pendingExport.run(); setPendingExport(undefined) }}>Export anyway</button></div>
     </Dialog>}
     {renaming && <RenameCharacter {...renaming} onClose={() => setRenaming(undefined)} onRename={renameCharacter} />}
+    {detailsDialog && <HeadingDetails {...detailsDialog} onClose={() => setDetailsDialog(undefined)} onSave={(synopsis, status) => {
+      if (editor) setHeadingDetails(editor, detailsDialog.index, synopsis, status)
+      setDetailsDialog(undefined)
+    }} />}
     {sceneDialog && <SceneNumberDialog {...sceneDialog} onClose={() => setSceneDialog(undefined)} onSave={number => {
       if (editor) setSceneNumbers(editor, new Map([[sceneDialog.index, number]]))
       setSceneDialog(undefined)

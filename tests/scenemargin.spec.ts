@@ -39,7 +39,7 @@ test('creates all six formats with outline and format-specific elements', async 
     await openTools(page)
     await expect(tools(page).getByRole('button', { name: new RegExp(`^${element} Alt `, 'u') })).toBeVisible()
     await page.getByRole('button', { name: 'Document tabs', exact: true }).click()
-    await page.getByRole('complementary', { name: 'Script outline' }).getByRole('button', { name: new RegExp(startingLine.replaceAll('.', '\\.'), 'u') }).click()
+    await page.getByRole('complementary', { name: 'Script outline' }).getByRole('button', { name: new RegExp(startingLine.replaceAll('.', '\\.'), 'u') }).first().click()
     await expect(script(page)).toBeFocused()
   }
   await expect(page.getByText('Saved locally')).toBeVisible()
@@ -173,7 +173,7 @@ test('keeps phone navigation, tools, and focus mode usable', async ({ page }) =>
   await page.keyboard.insertText('INT. CONTROL ROOM - NIGHT')
   await page.getByRole('button', { name: 'Document tabs', exact: true }).click()
   await expect(page.getByRole('complementary', { name: 'Script outline' })).toBeVisible()
-  await page.getByRole('button', { name: /CONTROL ROOM/u }).click()
+  await page.getByRole('button', { name: /CONTROL ROOM/u }).first().click()
   await expect(page.getByRole('complementary', { name: 'Script outline' })).toBeHidden()
   await openTools(page)
   await expect(tools(page)).toBeVisible()

@@ -1,5 +1,6 @@
 {
   "name": "scenemargin",
+  "productName": "Scene Margin",
   "private": true,
   "version": "1.0.0",
   "description": "A screenwriting editor for film, television, stage, podcasts, video and games that you host yourself.",
@@ -13,6 +14,7 @@
     "node": ">=24"
   },
   "type": "module",
+  "main": "desktop/main.mjs",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
@@ -22,7 +24,11 @@
     "test:server": "node --test server/server.test.mjs server/https.test.mjs server/backup.test.mjs",
     "pack-plugin": "node scripts/pack-plugin.mjs",
     "notices": "node scripts/notices.mjs",
-    "package": "node scripts/package-release.mjs"
+    "package": "node scripts/package-release.mjs",
+    "desktop": "npm run build && electron .",
+    "desktop:icon": "node scripts/desktop-icon.mjs",
+    "desktop:package": "npm run build && electron-builder",
+    "test:desktop": "playwright test --config playwright.desktop.config.ts"
   },
   "dependencies": {
     "@fontsource/courier-prime": "^5.3.1",
@@ -51,7 +57,72 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.2"
+  },
+  "build": {
+    "appId": "io.github.silverfox0338.scenemargin",
+    "productName": "Scene Margin",
+    "copyright": "Copyright (c) 2026 Silverfox0338",
+    "directories": {
+      "output": "release/desktop",
+      "buildResources": "build"
+    },
+    "files": [
+      "desktop/**/*",
+      "build/icon.png",
+      "package.json",
+      "!node_modules/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "dist",
+        "to": "site"
+      },
+      {
+        "from": "server/server.mjs",
+        "to": "server/server.mjs"
+      },
+      {
+        "from": "LICENSE",
+        "to": "LICENSE.txt"
+      },
+      {
+        "from": "LICENSE-PLUGIN-API",
+        "to": "LICENSE-PLUGIN-API.txt"
+      },
+      {
+        "from": "THIRD_PARTY_NOTICES.txt",
+        "to": "THIRD_PARTY_NOTICES.txt"
+      }
+    ],
+    "artifactName": "scene-margin-${version}-${os}-${arch}.${ext}",
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "license": "LICENSE"
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "category": "public.app-category.productivity"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Office",
+      "maintainer": "Silverfox0338",
+      "synopsis": "Screenwriting editor"
+    }
   }
 }

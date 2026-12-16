@@ -126,3 +126,18 @@ input[type="checkbox"] { accent-color: var(--accent); }
 }
 .about { display: grid; gap: 10px; font-size: 13px; line-height: 1.55; }
 .about ul { display: grid; gap: 2px; list-style: none; }
+.desktop-folder code { display: block; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--hover); font-size: 12px; font-weight: 400; overflow-wrap: anywhere; }
+.desktop-folder-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.desktop-restart-note { margin-right: auto; color: var(--muted); font-size: 12px; }
+.status-picker { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; padding: 0; border: 0; }
+.status-picker legend { margin-bottom: 6px; font-size: 12px; font-weight: 600; }
+.status-picker label { position: relative; display: inline-flex; align-items: center; min-height: 30px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 15px; font-size: 12px; cursor: pointer; }
+.status-picker label:hover { background: var(--hover); }
+.status-picker label.selected { border-color: var(--accent); background: var(--selected); color: var(--accent-ink); }
+.status-picker label:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.status-picker input { position: absolute; opacity: 0; pointer-events: none; }
+.status-dot { display: inline-block; flex: none; width: 8px; height: 8px; margin-inline-end: 6px; border-radius: 50%; vertical-align: 0.05em; background: var(--status); }
+.status-dot.outlined { --status: var(--muted); }
+.status-dot.drafted { --status: var(--video); }
+.status-dot.revise { --status: var(--warning); }
+.status-dot.done { --status: var(--success); }

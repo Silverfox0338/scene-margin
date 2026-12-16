@@ -46,6 +46,16 @@ const kept: Kind[] = ['scene', 'act', 'action', 'character', 'dialogue', 'parent
 const comments = (count: number) => ({ id: 'comments', text: `${plural(count, 'comment')} will be left out.` })
 const links = (count: number) => ({ id: 'links', text: `${plural(count, 'link')} will keep ${count === 1 ? 'its' : 'their'} text but lose the web address.` })
 
+/** Headings with a synopsis or a status. Final Draft keeps a synopsis only on what it writes as a scene heading. */
+function headingDetails(tabs: DocumentTab[]) {
+  const headings = tabs.flatMap(tab => tab.blocks)
+  return {
+    synopses: headings.filter(block => block.synopsis).length,
+    unplaced: headings.filter(block => block.synopsis && block.kind !== 'scene' && block.kind !== 'segment').length,
+    statuses: headings.filter(block => block.status).length,
+  }
+}
+
 export function checkFinalDraft(draft: Draft, tabs: DocumentTab[]): ExportLoss[] {
   const found = census(tabs)
   const losses: ExportLoss[] = []
@@ -65,6 +75,21 @@ export function checkFinalDraft(draft: Draft, tabs: DocumentTab[]): ExportLoss[]
   add('spacing', found.spaced > 0 && `${plural(found.spaced, 'paragraph')} will lose custom indents, line spacing or heading styles.`)
   add('tabs', tabs.length > 1 && `The ${tabs.length} tabs will run together as one script, without their names.`)
   add('header', (draft.page ?? formatPage(draft.template.format)).header.trim() !== '' && 'The page header will be left out.')
+  const details = headingDetails(tabs)
+  add('synopses', details.unplaced > 0 && `${plural(details.unplaced, 'synopsis', 'synopses')} on acts, shots or sections will be left out. Scene synopses are kept as scene summaries.`)
+  add('statuses', details.statuses > 0 && `${plural(details.statuses, 'heading status', 'heading statuses')} will be left out, because Final Draft has no place for them.`)
+  return losses
+}
+
+/** Word keeps nearly everything. Comments, synopses and statuses have nowhere to go. */
+export function checkWord(_draft: Draft, tabs: DocumentTab[]): ExportLoss[] {
+  const found = census(tabs)
+  const losses: ExportLoss[] = []
+  if (found.comments) losses.push(comments(found.comments))
+  const details = headingDetails(tabs)
+  if (details.synopses || details.statuses) losses.push({ id: 'synopses', text: `${nameList([
+    ...(details.synopses ? [plural(details.synopses, 'synopsis', 'synopses')] : []), ...(details.statuses ? [plural(details.statuses, 'heading status', 'heading statuses')] : []),
+  ])} will be left out.` })
   return losses
 }
 
@@ -76,5 +101,9 @@ export function checkPlainText(draft: Draft, tabs: DocumentTab[]): ExportLoss[] 
   if (found.links) losses.push(links(found.links))
   if (found.comments) losses.push(comments(found.comments))
   if (draft.titlePage && Object.values(draft.titlePage).some(value => value.trim())) losses.push({ id: 'title', text: 'The title page will be left out.' })
+  const details = headingDetails(tabs)
+  if (details.synopses || details.statuses) losses.push({ id: 'synopses', text: `${nameList([
+    ...(details.synopses ? [plural(details.synopses, 'synopsis', 'synopses')] : []), ...(details.statuses ? [plural(details.statuses, 'heading status', 'heading statuses')] : []),
+  ])} will be left out.` })
   return losses
 }

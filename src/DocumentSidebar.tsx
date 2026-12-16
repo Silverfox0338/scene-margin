@@ -1,17 +1,22 @@
-import { useState } from 'react'
-import { ArrowDown, ArrowUp, Columns2, Copy, FileText, FolderInput, MoreHorizontal, Pencil, Plus, Trash2, X } from 'lucide-react'
+import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react'
+import { ArrowDown, ArrowUp, Columns2, Copy, FileText, FolderInput, MoreHorizontal, NotebookPen, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { Confirm, Dialog } from './dialogs'
 import { changeTabOrder, createTab, moveTargets, orderedTabs, tabDepthLimit, tabLimit } from './documentTabs'
 import { currentOutline } from './editor'
-import { newId, outlineKinds, type DocumentTab, type Draft } from './model'
+import { newId, outlineKinds, statusNames, type DocumentTab, type Draft } from './model'
 import { EditorMenu } from './EditorMenu'
 import { sceneLabels } from './sceneNumbers'
+import { dropTarget, movesSomewhere, stepTarget } from './sceneMove'
 
 type DialogAction = { type: 'rename' | 'move' | 'delete'; tab: DocumentTab }
 
-export function DocumentSidebar({ draft, tab, beside, index = 0, onSelect, onOpenBeside, onChange, onJump, onClose }: {
+export function DocumentSidebar({ draft, tab, beside, index = 0, onSelect, onOpenBeside, onChange, onJump, onClose, onMove, onDetails }: {
   draft: Draft; tab: DocumentTab; beside?: DocumentTab; index?: number; onSelect: (id: string) => void; onOpenBeside: (id: string) => void;
   onChange: (tabs: DocumentTab[]) => void; onJump: (index: number) => void; onClose: () => void;
+  /** Moves the part of the script that starts at a heading so it begins at the target block. Returns where it landed. */
+  onMove: (heading: number, target: number, keyboard: boolean) => number | undefined;
+  /** Opens the synopsis and status of the heading at this block. */
+  onDetails: (heading: number) => void;
 }) {
   const [dialog, setDialog] = useState<DialogAction>()
   const [value, setValue] = useState('')
@@ -23,6 +28,48 @@ export function DocumentSidebar({ draft, tab, beside, index = 0, onSelect, onOpe
   // With scene numbers on, scenes show the number the page shows and other headings none.
   const labels = draft.sceneNumbers ? sceneLabels(tab.blocks) : undefined
   const closeDialog = () => setDialog(undefined)
+  // The heading being dragged, and the block it would land before.
+  const [dragging, setDragging] = useState<number>()
+  const [landing, setLanding] = useState<number>()
+  const [announcement, setAnnouncement] = useState('')
+  const refocus = useRef<number | undefined>(undefined)
+  const outlineList = useRef<HTMLOListElement>(null)
+
+  useEffect(() => {
+    if (refocus.current === undefined) return
+    outlineList.current?.querySelector<HTMLButtonElement>(`[data-heading="${refocus.current}"]`)?.focus()
+    refocus.current = undefined
+  })
+
+  function move(heading: number, target: number, keyboard = false) {
+    const text = tab.blocks[heading]?.text ?? ''
+    const moved = onMove(heading, target, keyboard)
+    if (moved === undefined) return
+    if (keyboard) refocus.current = moved
+    setAnnouncement(`Moved ${text}.`)
+  }
+
+  function endDrag() {
+    setDragging(undefined)
+    setLanding(undefined)
+  }
+
+  function dragOver(event: DragEvent<HTMLLIElement>, onto: number) {
+    if (dragging === undefined) return
+    const box = event.currentTarget.getBoundingClientRect()
+    const target = dropTarget(tab.blocks, dragging, onto, event.clientY > box.top + box.height / 2)
+    event.preventDefault()
+    const useful = movesSomewhere(tab.blocks, dragging, target)
+    event.dataTransfer.dropEffect = useful ? 'move' : 'none'
+    setLanding(useful ? target : undefined)
+  }
+
+  function stepKey(event: KeyboardEvent<HTMLButtonElement>, heading: number) {
+    if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return
+    event.preventDefault()
+    const target = stepTarget(tab.blocks, heading, event.key === 'ArrowUp' ? -1 : 1)
+    if (target !== undefined) move(heading, target, true)
+  }
 
   function add(parentId: string | null) {
     const next = createTab(tabs, draft.template, parentId)
@@ -78,9 +125,21 @@ export function DocumentSidebar({ draft, tab, beside, index = 0, onSelect, onOpe
     })}</ol></nav>
     <section className="outline" aria-label="Script headings">
       <h3>Outline</h3>
-      {outline.length ? <ol>{outline.map((item, order) => <li key={item.index}><button className={item.index === active ? 'active' : ''} aria-current={item.index === active ? 'location' : undefined} onClick={() => onJump(item.index)} title={item.text}>
-        <span className="outline-order">{labels ? labels.get(item.index) ?? '' : order + 1}</span><span>{item.text}</span>
-      </button></li>)}</ol> : <p className="outline-empty">Script headings appear here.</p>}
+      {outline.length ? <ol ref={outlineList} className={dragging === undefined ? '' : 'dragging'}>{outline.map((item, order) => <li key={item.index}
+        className={[item.index === dragging ? 'drag-source' : '', item.index === landing ? 'drop-before' : '', order === outline.length - 1 && landing === tab.blocks.length ? 'drop-after' : ''].filter(Boolean).join(' ') || undefined}
+        onDragOver={event => dragOver(event, item.index)}
+        onDrop={event => { event.preventDefault(); if (dragging !== undefined && landing !== undefined) move(dragging, landing); endDrag() }}>
+        <button className={item.index === active ? 'active' : ''} aria-current={item.index === active ? 'location' : undefined} onClick={() => onJump(item.index)}
+          title={`${item.text}\nDrag to move, or press Alt+Up or Alt+Down.`} aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" data-heading={item.index}
+          draggable onDragStart={event => { event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', item.text); setDragging(item.index) }} onDragEnd={endDrag}
+          onKeyDown={event => stepKey(event, item.index)}>
+          <span className="outline-order">{labels ? labels.get(item.index) ?? '' : order + 1}</span>
+          <span className="outline-text"><span>{item.status && <span className={`status-dot ${item.status}`} title={statusNames[item.status]}><span className="sr-only">{statusNames[item.status]}: </span></span>}{item.text}</span>
+            {item.synopsis && <small className="outline-synopsis">{item.synopsis}</small>}</span>
+        </button>
+        <button className="icon-button outline-details" aria-label={`Synopsis and status for ${item.text}`} title="Synopsis and status" onClick={() => onDetails(item.index)}><NotebookPen size={14} /></button>
+      </li>)}</ol> : <p className="outline-empty">Script headings appear here.</p>}
+      <p className="sr-only" role="status">{announcement}</p>
     </section>
 
     {dialog?.type === 'rename' && <Dialog title="Rename tab" onClose={closeDialog}>

@@ -28,8 +28,13 @@ export type ParagraphFormatting = {
   alignment?: Alignment; indent?: number; paragraphStyle?: ParagraphStyle; lineHeight?: number; spaceAfter?: number;
 }
 export type EmbeddedImage = { src: string; alt: string }
-/** sceneNumber is a number the writer fixed, such as 12A. Scene headings without one are numbered automatically. */
-export type Block = ParagraphFormatting & { kind: Kind; text: string; spans?: TextSpan[]; checked?: boolean; sceneNumber?: string; image?: EmbeddedImage; table?: ScriptTable; dual?: DualDialogue }
+/**
+ * sceneNumber is a number the writer fixed, such as 12A. Scene headings without one are numbered automatically.
+ * synopsis and status belong to outline headings: a short summary of what happens, and how far along the part is.
+ */
+export type Block = ParagraphFormatting & { kind: Kind; text: string; spans?: TextSpan[]; checked?: boolean; sceneNumber?: string;
+  synopsis?: string; status?: SceneStatus; image?: EmbeddedImage; table?: ScriptTable; dual?: DualDialogue }
+export type SceneStatus = 'outlined' | 'drafted' | 'revise' | 'done'
 /** Two speeches spoken at the same time, printed side by side: the left one first. */
 export type DualDialogue = [Block[], Block[]]
 /** A grid whose cells hold ordinary script paragraphs. Widths are shares of the text width. */
@@ -47,6 +52,10 @@ export type LegacyDraft = Omit<Draft, 'tabs'> & { blocks: Block[] }
 
 export const formats: Format[] = ['film', 'tv', 'stage', 'podcast', 'video', 'game', 'freeform']
 export const outlineKinds: Kind[] = ['act', 'scene', 'segment', 'shot', 'section']
+export const sceneStatuses: SceneStatus[] = ['outlined', 'drafted', 'revise', 'done']
+export const statusNames: Record<SceneStatus, string> = { outlined: 'Outlined', drafted: 'Drafted', revise: 'Needs work', done: 'Done' }
+export const isSceneStatus = (value: unknown): value is SceneStatus => sceneStatuses.includes(value as SceneStatus)
+export const synopsisLimit = 2000
 /** Blocks that hold other blocks or a picture, rather than text of their own. A template never lists them. */
 export const embedKinds: Kind[] = ['image', 'table', 'dual']
 /** What one side of dual dialogue can hold. */
@@ -246,7 +255,7 @@ function parseTable(value: unknown, kinds: Kind[]): ScriptTable {
 
 export function parseBlocks(value: unknown, kinds: Kind[], max = 20_000, embeds = true): Block[] {
   return list(value, max, 'script blocks').map(entry => {
-    const { kind, text, spans, alignment, indent, paragraphStyle, lineHeight, spaceAfter, checked, sceneNumber, image, table, dual } = object(entry)
+    const { kind, text, spans, alignment, indent, paragraphStyle, lineHeight, spaceAfter, checked, sceneNumber, synopsis, status, image, table, dual } = object(entry)
     if (!isKind(kind) || (!kinds.includes(kind) && !isListKind(kind) && !(embeds && embedKinds.includes(kind)))) throw new Error('A script block has an unsupported type.')
     const content = string(text, 250_000, 'block text', true)
     if (kind === 'image') return { kind, text: '', image: parseImage(image) }
@@ -257,11 +266,15 @@ export function parseBlocks(value: unknown, kinds: Kind[], max = 20_000, embeds 
       || (spaceAfter !== undefined && !within(spaceAfter, 0, 48)) || (paragraphStyle !== undefined && !isParagraphStyle(paragraphStyle))
       || (checked !== undefined && typeof checked !== 'boolean')) throw new Error('A script block has unsupported paragraph formatting.')
     if (sceneNumber !== undefined && (kind !== 'scene' || !cleanSceneNumber(sceneNumber))) throw new Error('A scene number can be up to 8 letters, digits, dots or hyphens, on a scene heading.')
+    if ((synopsis !== undefined || status !== undefined) && !outlineKinds.includes(kind)) throw new Error('Only headings can have a synopsis or status.')
+    if (status !== undefined && !isSceneStatus(status)) throw new Error('A heading has an unsupported status.')
+    const summary = synopsis === undefined ? '' : string(synopsis, synopsisLimit, 'synopsis', true).trim()
     return { kind, text: content, ...(spans === undefined ? {} : { spans: parseSpans(spans, content.length) }),
       ...(alignment ? { alignment } : {}), ...(within(indent, 0, 160) && indent ? { indent } : {}),
       ...(isParagraphStyle(paragraphStyle) ? { paragraphStyle } : {}), ...(within(lineHeight, 1, 3) ? { lineHeight } : {}),
       ...(within(spaceAfter, 0, 48) ? { spaceAfter } : {}), ...(kind === 'checklist' && checked ? { checked: true } : {}),
-      ...(sceneNumber !== undefined ? { sceneNumber: cleanSceneNumber(sceneNumber) } : {}) }
+      ...(sceneNumber !== undefined ? { sceneNumber: cleanSceneNumber(sceneNumber) } : {}),
+      ...(summary ? { synopsis: summary } : {}), ...(isSceneStatus(status) ? { status } : {}) }
   })
 }
 
