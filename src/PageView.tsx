@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import type { Editor } from '@tiptap/react'
 import { orderedTabs } from './documentTabs'
 import { documentFor } from './editor'
-import type { Draft } from './model'
+import { tabTemplate, type Draft } from './model'
 import { pageGap, pixels, textHeight, textWidth, type PageSetup, type TitlePage } from './page'
 import { layoutDocument, onLayoutInvalidated, pageMarkup, showLayout, type LayoutOptions } from './pageLayout'
 
@@ -69,21 +69,23 @@ export function TitleSheet({ title }: { title: TitlePage }) {
 
 /** Everything that goes to the printer: one fixed-size box per page, hidden on screen. */
 export function PrintPages({ editor, draft, tabId, all, options }: { editor: Editor; draft: Draft; tabId: string; all: boolean; options: LayoutOptions }) {
-  const { page, format } = options
+  const { page } = options
   const ordered = orderedTabs(draft.tabs).map(item => item.tab)
   const pages = useMemo(() => {
     const tabs = all ? ordered : ordered.filter(tab => tab.id === tabId)
     return tabs.flatMap(tab => {
       const doc = tab.id === tabId ? editor.state.doc : documentFor(editor, tab.blocks)
       const header = page.header || (all && ordered.length > 1 ? tab.name : '')
-      return pageMarkup(doc, layoutDocument(doc, options)).map(html => ({ html, header }))
+      // Each tab is laid out in its own format.
+      const format = tabTemplate(draft, tab).format
+      return pageMarkup(doc, layoutDocument(doc, { ...options, format })).map(html => ({ html, header, format }))
     })
   }, [])
   const title = draft.titlePage && (all || ordered[0].id === tabId) ? draft.titlePage : undefined
   return createPortal(<div className={`print-pages ${all ? 'print-all' : ''}`} style={pageStyle(page)}>
     <style>{`@page { size: ${page.width}in ${page.height}in; margin: 0; }`}</style>
     {title && <section className="print-page title-page"><TitleSheet title={title} /></section>}
-    {pages.map(({ html, header }, index) => <section className={`print-page format-${format}`} key={index}>
+    {pages.map(({ html, header, format }, index) => <section className={`print-page format-${format}`} key={index}>
       <PageHeader page={page} number={index + 1} header={header} />
       <div className="print-body" dangerouslySetInnerHTML={{ __html: html }} />
     </section>)}

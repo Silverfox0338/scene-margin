@@ -14,8 +14,10 @@ import { Fragment, Slice, type Node as PMNode, type Schema } from '@tiptap/pm/mo
 import { AllSelection, EditorState, NodeSelection, Plugin, TextSelection, type Selection } from '@tiptap/pm/state'
 import { CellSelection, isInTable } from '@tiptap/pm/tables'
 import { useEditor, type Editor, type JSONContent, type UseEditorOptions } from '@tiptap/react'
+import { isSceneStatus, synopsisLimit, type SceneStatus } from './model'
 import { isAlignment, isCommentId, isFontFamily, isListKind, isParagraphStyle, normalizeColor, outlineKinds, plainKind, safeImageSource, safeLink, speechKinds, textFormats, within, type Alignment, type Block, type DocumentTab, type Kind, type Format, type ParagraphFormatting, type TableCell as CellContent, type Template, type TextSpan } from './model'
 import { Suggestions, type ExtraWords, type KnownLine } from './autocomplete'
+import { KnownWords, refreshKnownWords } from './dictionary'
 import { PageLayout } from './pageLayout'
 import { clearMarks, PluginMarks } from './pluginMarks'
 import { clearSearchState, SearchHighlights } from './search'
@@ -138,6 +140,9 @@ const ScriptBlock = Node.create<{ kinds: Kind[]; format: Format }>({
       checked: { default: false, rendered: false, parseHTML: element => element.getAttribute('data-checked') === 'true' },
       // Never copied with the text, so a pasted or split heading can't repeat a number.
       sceneNumber: { default: null, rendered: false, parseHTML: () => null },
+      // A heading's synopsis and status stay with it when it moves, but aren't copied with its text either.
+      synopsis: { default: null, rendered: false, parseHTML: () => null },
+      status: { default: null, rendered: false, parseHTML: () => null },
     }
   },
   parseHTML() {
@@ -212,7 +217,7 @@ const ScriptBlock = Node.create<{ kinds: Kind[]; format: Format }>({
         return (closing ? chain.setTextSelection($from.end()) : chain).splitBlock().command(({ tr }) => {
           const current = tr.selection.$from
           tr.setNodeMarkup(current.before(), undefined, { kind: next,
-            ...(kind === next ? { ...$from.parent.attrs, checked: false, sceneNumber: null } : {}) })
+            ...(kind === next ? { ...$from.parent.attrs, checked: false, sceneNumber: null, synopsis: null, status: null } : {}) })
           return true
         }).run()
       },
@@ -272,6 +277,12 @@ export function editorBlocks(editor: Editor): Block[] {
   return readBlocks(editor.state.doc)
 }
 
+/** The blocks of a script document that isn't open in an editor. */
+export const docBlocks = (doc: PMNode): Block[] => readBlocks(doc)
+
+/** A script document for blocks, without opening them in an editor. */
+export const blocksDoc = (schema: Schema, blocks: Block[]): PMNode => schema.nodeFromJSON(scriptJSON(blocks))
+
 function readTable(table: PMNode): Block {
   const rows: CellContent[][] = []
   table.forEach(row => {
@@ -300,10 +311,12 @@ function readBlocks(parent: PMNode): Block[] {
       const span = formatSpan(child.marks, offset, offset + child.nodeSize)
       if (span) spans.push(span)
     })
-    const { kind, checked, sceneNumber } = node.attrs
+    const { kind, checked, sceneNumber, synopsis, status } = node.attrs
     const formatting = Object.fromEntries(paragraphKeys.filter(key => node.attrs[key] != null).map(key => [key, node.attrs[key]]))
+    const heading = outlineKinds.includes(kind)
     blocks.push({ kind, text: blockText(node), ...formatting, ...(spans.length ? { spans } : {}), ...(checked ? { checked: true } : {}),
-      ...(kind === 'scene' && sceneNumber ? { sceneNumber } : {}) })
+      ...(kind === 'scene' && sceneNumber ? { sceneNumber } : {}),
+      ...(heading && typeof synopsis === 'string' && synopsis ? { synopsis } : {}), ...(heading && isSceneStatus(status) ? { status } : {}) })
   })
   return blocks
 }
@@ -322,7 +335,9 @@ function formatSpan(marks: PMNode['marks'], from: number, to: number): TextSpan 
     ...(commentIds.length ? { commentIds } : {}) }
 }
 
-export function useScriptEditor(template: Template, tab: DocumentTab, tabs: DocumentTab[], onChange: (tabId: string, blocks: Block[]) => void, active: boolean, words: ExtraWords) {
+export function useScriptEditor(template: Template, tab: DocumentTab, tabs: DocumentTab[], onChange: (tabId: string, blocks: Block[]) => void, active: boolean, words: ExtraWords, dictionary: string[] = []) {
+  const accepted = useRef(dictionary)
+  accepted.current = dictionary
   const { kinds, format } = template
   const tabList = useRef(tabs)
   tabList.current = tabs
@@ -333,7 +348,7 @@ export function useScriptEditor(template: Template, tab: DocumentTab, tabs: Docu
   // Tiptap compares these by identity, and would set the editor up again on each render if they were new.
   const [options] = useState(() => ({
     extensions: [ScriptDocument, ScriptBlock.configure({ kinds, format }), ScriptImage, ScriptTable, TableRow, TableCell, ScriptDual, DualSide, Text, HardBreak, Bold, Italic, Underline, Strike, Highlight.configure({ multicolor: true }), TextInk, ScriptLink, CommentAnchor, UndoRedo, SearchHighlights, PluginMarks, PageLayout,
-      TypingFlow.configure({ kinds, format }),
+      TypingFlow.configure({ kinds, format }), KnownWords.configure({ words: () => accepted.current }),
       Suggestions.configure({ format, words: () => wordLists.current, others: (): KnownLine[] => tabList.current.filter(item => item.id !== displayed.current).flatMap(item => item.blocks) })],
     enableInputRules: false,
     enablePasteRules: false,
@@ -395,6 +410,10 @@ export function useScriptEditor(template: Template, tab: DocumentTab, tabs: Docu
     },
   } satisfies UseEditorOptions))
   const editor = useEditor({ ...options, onUpdate: ({ editor }) => onChange(displayed.current, editorBlocks(editor)) })
+  const dictionaryKey = dictionary.join('\n')
+  useLayoutEffect(() => {
+    try { if (editor && !editor.isDestroyed) refreshKnownWords(editor.view) } catch { /* Not on the page yet, and it reads the dictionary when it is. */ }
+  }, [editor, dictionaryKey])
   useLayoutEffect(() => {
     if (!editor || displayed.current === tab.id) return
     const writer = editor.view.dom.closest('.writer')
@@ -464,6 +483,50 @@ export function jumpTo(editor: Editor, index: number) {
   editor.chain().focus(undefined, { scrollIntoView: false }).setTextSelection(position + 1).run()
   const target = editor.view.nodeDOM(position)
   if (target instanceof HTMLElement) target.scrollIntoView({ block: 'nearest' })
+}
+
+/**
+ * Moves the blocks from start up to end so they begin at target, in one step that Undo reverses, and puts the
+ * cursor at the start of the moved part. Returns the moved part's new first block, or undefined if nothing moved.
+ * Moves made from the keyboard leave focus where it was, so the next key moves the part again.
+ */
+export function moveBlocks(editor: Editor, start: number, end: number, target: number, focus = true) {
+  const { doc } = editor.state
+  if (start >= end || end > doc.childCount || target < 0 || target > doc.childCount || (target >= start && target <= end)) return
+  const offset = (index: number) => {
+    let position = 0
+    for (let i = 0; i < index; i++) position += doc.child(i).nodeSize
+    return position
+  }
+  const from = offset(start), to = offset(end)
+  const content = doc.slice(from, to).content
+  const landing = target > end ? offset(target) - (to - from) : offset(target)
+  const chain = editor.chain()
+  ;(focus ? chain.focus(undefined, { scrollIntoView: false }) : chain).command(({ tr }) => {
+    tr.delete(from, to).insert(landing, content)
+    tr.setSelection(TextSelection.near(tr.doc.resolve(landing + 1)))
+    // Each move is its own step for Undo, even right after typing or another move.
+    closeHistory(tr)
+    return true
+  }).run()
+  const moved = target > end ? target - (end - start) : target
+  const shown = editor.view.nodeDOM(landing)
+  if (shown instanceof HTMLElement) shown.scrollIntoView({ block: 'nearest' })
+  return moved
+}
+
+/** Sets the synopsis and status of the heading at this block, in one step that Undo reverses. */
+export function setHeadingDetails(editor: Editor, index: number, synopsis: string, status: SceneStatus | null) {
+  const { doc } = editor.state
+  if (index < 0 || index >= doc.childCount || !outlineKinds.includes(doc.child(index).attrs.kind)) return
+  let position = 0
+  for (let i = 0; i < index; i++) position += doc.child(i).nodeSize
+  const node = doc.child(index)
+  editor.chain().command(({ tr }) => {
+    tr.setNodeMarkup(position, undefined, { ...node.attrs, synopsis: synopsis.trim().slice(0, synopsisLimit) || null, status })
+    closeHistory(tr)
+    return true
+  }).run()
 }
 
 export function currentOutline(blocks: Block[], index: number) {

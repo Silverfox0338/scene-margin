@@ -30,18 +30,9 @@ The strongest candidates for the next releases, roughly in priority order.
 
 | Proposal | Why |
 |---|---|
-| **Desktop app (Electron)** | One app for Windows, macOS and Linux, with the same fonts and spellcheck everywhere. Until it ships, Scene Margin is Windows-focused. |
+| **Desktop app (Electron)** | In progress: it runs from the source with `npm run desktop`, offline or with a local server, saving scripts to a folder you choose. Still to do before a release: testing on macOS and Linux, and signed installers. Until it ships, Scene Margin is Windows-focused. |
 | **Docker deployment** | The easiest way for most people to try and run a self-hosted server. |
-| **Installable app and offline use** | Scripts already save in the browser first, but the app can't open while the server is down. |
-| **Project-wide search and replace** | Find and Replace currently works one tab at a time. |
-| **Global character renaming** | Rename a character everywhere in a project, cues included. |
-| **Drag-and-drop scene reordering** | Move scenes from the outline instead of cutting and pasting. |
-| **Scene synopsis and status** | Per-scene notes that later scene cards can build on. |
-| **Direct PDF export** | A PDF file without going through the browser's print dialog. |
-| **Word export (.docx)** | To match the existing Word import. |
-| **Scheduled backup checks** | Regularly confirm that stored backups can still be restored. |
-| **Custom dictionaries** | So proofreading stops flagging invented names. |
-| **Typewriter scrolling** | Keep the line being typed at a fixed height on screen. |
+| **Direct PDF export in the browser** | The desktop app saves PDFs directly. In the browser, PDFs still go through the print dialog. |
 
 ## Proposed: production revisions
 

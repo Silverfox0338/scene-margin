@@ -115,7 +115,8 @@ function App() {
           onImport={importFile} importers={plugins.filter(plugin => plugin.enabled).flatMap(plugin => plugin.importers)} onBackup={backup} onPlugins={openPlugins} />
       : draft && tab ? <Suspense fallback={loading}><Writer key={`${draft.id}:${workspace.reloads[draft.id] ?? 0}`} draft={draft} tab={tab} status={saveStatus(draft, workspace.statusFor(draft.id), server)} plugins={plugins} host={{ data: workspace.pluginData, read: workspace.readData, store: workspace.storePluginData }}
           onNew={newDraft} onProjects={library} onPlugins={openPlugins} onSignIn={() => setOverlay({ type: 'sign-in' })}
-          onEdit={(tabId, blocks) => workspace.updateTab(draft.id, tabId, blocks)} onTabs={tabs => workspace.updateTabs(draft.id, tabs)}
+          onEdit={(tabId, blocks) => workspace.updateTab(draft.id, tabId, blocks)} onTabs={(tabs, replaced) => workspace.updateTabs(draft.id, tabs, replaced)}
+          onTabContents={contents => workspace.updateTabContents(draft.id, contents)}
           onComments={(tabId, comments, blocks) => workspace.updateComments(draft.id, tabId, comments, blocks)}
           split={workspace.preferences.splitViews?.[draft.id]} onSelectTab={(tabId, split) => workspace.selectTab(draft.id, tabId, split)} onRename={name => workspace.update(draft.id, { name })}
           onProject={changes => workspace.update(draft.id, changes)} /></Suspense>
@@ -143,3 +144,9 @@ function App() {
 }
 
 createRoot(document.getElementById('root')!).render(<App />)
+
+// Lets the app open while its server is down. Browsers allow this only over HTTPS or on this computer, and the
+// desktop app needs none, since it has its own copy.
+if ('serviceWorker' in navigator && import.meta.env.PROD && !window.sceneMarginDesktop && /^https?:$/.test(location.protocol)) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => { /* It opens online as before. */ }) })
+}

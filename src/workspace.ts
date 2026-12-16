@@ -223,16 +223,23 @@ export function useWorkspace() {
     if (current?.tabs.some(tab => tab.id === tabId)) save({ ...current, tabs: current.tabs.map(tab => tab.id === tabId ? { ...tab, blocks } : tab) })
   }
 
+  /** Saves new text for several tabs at once, such as after Replace all across a project. */
+  function updateTabContents(id: string, contents: Record<string, Block[]>) {
+    const current = draftList.current.find(item => item.id === id)
+    if (current?.tabs.some(tab => contents[tab.id])) save({ ...current, tabs: current.tabs.map(tab => contents[tab.id] ? { ...tab, blocks: contents[tab.id] } : tab) })
+  }
+
   function updateComments(id: string, tabId: string, comments: ScriptComment[], blocks?: Block[]) {
     const current = draftList.current.find(item => item.id === id)
     if (current?.tabs.some(tab => tab.id === tabId)) save({ ...current, tabs: current.tabs.map(tab => tab.id === tabId
       ? { ...tab, comments, blocks: blocks ?? tab.blocks } : tab) })
   }
 
-  function updateTabs(id: string, tabs: DocumentTab[]) {
+  /** Changes the tabs' names, order and settings. Their text stays as saved, apart from any tab given in replaced. */
+  function updateTabs(id: string, tabs: DocumentTab[], replaced: Record<string, Block[]> = {}) {
     const current = draftList.current.find(item => item.id === id)
     if (!current) return
-    const content = new Map(current.tabs.map(tab => [tab.id, tab.blocks]))
+    const content = new Map(current.tabs.map(tab => [tab.id, replaced[tab.id] ?? tab.blocks]))
     save({ ...current, tabs: tabs.map(tab => ({ ...tab, blocks: content.get(tab.id) ?? tab.blocks })) })
   }
 
@@ -311,5 +318,5 @@ export function useWorkspace() {
 
   const statusFor = (id: string): SaveStatus => statuses[id] ?? { type: 'saved', message: 'Saved locally' }
   const theme = findTheme(plugins, preferences.themeId)
-  return { drafts, reloads, statusFor, plugins, preferences, theme, ready, notice, setNotice, changePreference, open, add, update, updateTab, updateTabs, updateComments, selectTab, deleteDraft, savePlugin, deletePlugin, pluginData, readData, changeSettings, storePluginData }
+  return { drafts, reloads, statusFor, plugins, preferences, theme, ready, notice, setNotice, changePreference, open, add, update, updateTab, updateTabs, updateTabContents, updateComments, selectTab, deleteDraft, savePlugin, deletePlugin, pluginData, readData, changeSettings, storePluginData }
 }

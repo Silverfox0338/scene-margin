@@ -12,6 +12,7 @@
 <p align="center">
   <a href="FEATURES.md">Features</a> ·
   <a href="#run-it">Run it</a> ·
+  <a href="#desktop-app">Desktop app</a> ·
   <a href="#self-hosting">Self-hosting</a> ·
   <a href="#plugins">Plugins</a> ·
   <a href="ROADMAP.md">Roadmap</a> ·
@@ -29,13 +30,13 @@
 
 Pick a project type and Scene Margin sets up a formatted draft, with real pages that print the way they look on screen. Scripts save in your browser first and then on your own server, so they follow you between devices. It's free for any writing, including paid work, and **your scripts are always yours**.
 
-> **Windows-focused for now.** Scene Margin 1.0 is built and tested on Windows, in Edge and Chromium. The server runs anywhere Node 24 does and is also tested on Linux, but the writing app hasn't been tested in browsers on macOS or Linux yet, and some things, such as fonts and spellcheck, may behave differently there. A desktop app built with Electron is planned, to give every platform the same experience.
+> **Windows-focused for now.** Scene Margin 1.0 is built and tested on Windows, in Edge and Chromium. The server runs anywhere Node 24 does and is also tested on Linux, but the writing app hasn't been tested in browsers on macOS or Linux yet, and some things, such as fonts and spellcheck, may behave differently there. A desktop app built with Electron is on the way, to give every platform the same experience: see [Desktop app](#desktop-app).
 
 - **Industry formatting.** 12-point Courier pages, (MORE) and (CONT'D), scene numbers like 12A, dual dialogue.
 - **Fast typing.** Enter and Tab move between elements, with autocomplete for characters and places.
-- **Final Draft, Fountain and Word.** Import and export Final Draft and Fountain, and import Word, with a warning before an export drops anything.
+- **Final Draft, Fountain and Word.** Import and export Final Draft, Fountain and Word, with a warning before an export drops anything.
 - **Projects with tabs.** Nested tabs, side-by-side editing, comments, tables and images.
-- **Hard to lose work.** Version history, a 30-day trash, conflict copies and daily backups to other drives.
+- **Hard to lose work.** Version history, a 30-day trash, conflict copies, daily backups to other drives that are checked regularly, and an app that opens even when the server is down.
 - **Plugins.** Sandboxed, permission-based, and yours to write or sell.
 
 See **[FEATURES.md](FEATURES.md)** for the full list.
@@ -57,6 +58,28 @@ Open the site straight away and choose a passphrase. Whoever visits first sets i
 **Or skip the build:** download `scene-margin-1.0.0.zip` from [Releases](https://github.com/Silverfox0338/scene-margin/releases), unzip it, and run `node server.mjs` in that folder. Scripts are stored in its `data` folder.
 
 For development, `npm run dev` starts Vite without script storage, so drafts stay in that browser.
+
+## Desktop app
+
+The desktop app runs Scene Margin in its own window, with no browser and no setup. It isn't released yet. To try it from the source, run:
+
+```sh
+npm ci
+npm run desktop
+```
+
+On first launch it asks two things:
+
+- **How to run it.** **Offline** is recommended when you write on your own: nothing runs in the background. **Local server** also runs the Scene Margin server privately inside the app, for version history, a 30-day trash and daily snapshots. There's no passphrase, because only the app can reach that server.
+- **Where to save your scripts.** Any folder, on this computer or an external drive. The default is `Documents/Scene Margin`.
+
+Either way, each script is saved as its own `.scenemargin.json` file in that folder, in the same format as a downloaded backup, so you can copy one to another computer and import it. A deleted script goes to the computer's own trash. In local server mode, the server keeps its data in a `Scene Margin server` folder beside the scripts.
+
+**Export → PDF** saves a PDF straight to a file, at the script's paper size and margins, without the print dialog.
+
+**Storage**, at the top of the scripts page, switches between the two and shows where your scripts are. **Change folder…** there copies your scripts to another folder or switches to one you used before. On macOS the same settings are also in the File menu. Plugins and preferences are kept by the app itself, not in the scripts folder.
+
+`npm run desktop:package` builds an installer for the platform you run it on into `release/desktop/`: an NSIS installer on Windows, a DMG on macOS, and an AppImage and .deb on Linux. The desktop app has only been tested on Windows so far.
 
 ## Self-hosting
 
@@ -87,6 +110,7 @@ node server/server.mjs --backup-dir /mnt/usb/scenemargin --backup-keep 30
 ```
 
 - Copies are checked after writing, and a drive that was away catches up when it returns.
+- At start and then every 7 days, the server opens every snapshot and copy and reads each script in it, as a restore would, and logs any that can't be restored. `--check-backups-days` changes how often, and 0 turns the checks off.
 - The server never creates a missing backup folder, so an unmounted drive can't fill the system disk. It logs the problem and retries hourly.
 - To restore, stop the server and put a copy in place of `data/scripts.db`.
 
@@ -100,6 +124,7 @@ node server/server.mjs --backup-dir /mnt/usb/scenemargin --backup-keep 30
 | `--allow-host` | `SCENEMARGIN_ALLOWED_HOSTS` (comma-separated) |
 | `--backup-dir` | `SCENEMARGIN_BACKUP_DIR` (comma-separated) |
 | `--backup-keep` | `SCENEMARGIN_BACKUP_KEEP` |
+| `--check-backups-days` | `SCENEMARGIN_CHECK_BACKUPS_DAYS` |
 
 ## Plugins
 
@@ -122,7 +147,10 @@ npm run build
 npx playwright install chromium
 npm test
 npm run test:server
+npm run test:desktop
 ```
+
+`npm run test:desktop` drives the Electron app itself, so it needs a display. On Linux, run it under `xvfb-run`.
 
 Set `SCENEMARGIN_TEST_CHANNEL=msedge` to test with an installed Edge instead of downloading Chromium.
 

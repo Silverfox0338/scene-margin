@@ -1,4 +1,5 @@
 import { createDraft, mainTab, object, parseBlocks, parseTemplate, string, type Draft } from './model'
+import { parseDictionary } from './dictionary'
 import { parseTabs } from './documentTabs'
 import { parsePage, parseTitlePage } from './page'
 
@@ -32,7 +33,11 @@ async function access<T>(name: StoreName, mode: IDBTransactionMode, action: (sto
   })
 }
 
+/** In the desktop app scripts are files in the writer's chosen folder. Plugins and preferences stay in app storage. */
+const desktop = typeof window === 'undefined' ? undefined : window.sceneMarginDesktop
+
 export function readAll<T>(name: StoreName) {
+  if (name === 'drafts' && desktop) return desktop.readDrafts() as Promise<T[]>
   return access<T[]>(name, 'readonly', store => store.getAll())
 }
 
@@ -45,6 +50,7 @@ export function remove(name: StoreName, id: string) {
 }
 
 export async function writeDraft(id: string, expected: string | null, draft?: Draft) {
+  if (desktop) return desktop.writeDraft(id, expected, draft)
   const db = await database()
   return new Promise<void>((resolve, reject) => {
     const transaction = db.transaction('drafts', 'readwrite')
@@ -67,7 +73,11 @@ export async function writeDraft(id: string, expected: string | null, draft?: Dr
 }
 
 export function download(name: string, content: string, type: string) {
-  const url = URL.createObjectURL(new Blob([content], { type }))
+  downloadBytes(name, content, type)
+}
+
+export function downloadBytes(name: string, content: string | Uint8Array, type: string) {
+  const url = URL.createObjectURL(new Blob([content as BlobPart], { type }))
   const link = document.createElement('a')
   link.href = url
   link.download = name
@@ -95,7 +105,8 @@ export async function restore(file: File): Promise<Draft> {
   if (data.version !== 1) return { ...draft, tabs: parseTabs(raw.tabs, template),
     ...(raw.page === undefined ? {} : { page: parsePage(raw.page) }),
     ...(raw.titlePage === undefined ? {} : { titlePage: parseTitlePage(raw.titlePage) }),
-    ...(raw.sceneNumbers === true ? { sceneNumbers: true } : {}) }
+    ...(raw.sceneNumbers === true ? { sceneNumbers: true } : {}),
+    ...(parseDictionary(raw.dictionary).length ? { dictionary: parseDictionary(raw.dictionary) } : {}) }
   const blocks = parseBlocks(raw.blocks, template.kinds)
   return { ...draft, tabs: [mainTab(blocks.length ? blocks : [{ kind: template.kinds[0], text: '' }])] }
 }

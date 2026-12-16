@@ -55,7 +55,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   return result as T
 }
 
-const content = ({ name, template, tabs, page, titlePage, sceneNumbers }: Draft) => JSON.stringify([name, template, tabs, page, titlePage, sceneNumbers])
+const content = ({ name, template, tabs, page, titlePage, sceneNumbers, dictionary }: Draft) => JSON.stringify([name, template, tabs, page, titlePage, sceneNumbers, dictionary])
 
 class ServerSync {
   private state: ServerState = { mode: 'checking', synced: {}, problems: {}, trash: [] }

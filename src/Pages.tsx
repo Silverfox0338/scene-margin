@@ -3,6 +3,7 @@ import { ArrowDownToLine, Copy, FilePenLine, FolderOpen, MoreHorizontal, Moon, P
 import { setAppearance, themeLabels, themes, useAppearance } from './appearance'
 import { FormatIcon } from './dialogs'
 import { AboutDialog } from './About'
+import { DesktopStorage } from './DesktopStorage'
 import { EditorMenu } from './EditorMenu'
 import { ServerCard, Trash } from './ServerPanels'
 import { sync, useServer } from './sync'
@@ -36,6 +37,7 @@ export function Library({ drafts, onNew, onOpen, onRename, onDuplicate, onDelete
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [about, setAbout] = useState(false)
+  const [storage, setStorage] = useState(false)
   const projects = drafts.filter(draft => [draft.name, draft.template.name].some(value => value.toLowerCase().includes(query.trim().toLowerCase())))
     .sort((a, b) => sort === 'recent' ? b.updatedAt - a.updatedAt || a.name.localeCompare(b.name) : a.name.localeCompare(b.name))
   const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
@@ -51,7 +53,7 @@ export function Library({ drafts, onNew, onOpen, onRename, onDuplicate, onDelete
   }
 
   return <div className="site-page library-page">
-    <header className="site-header"><div className="site-bound site-nav"><Brand /><nav aria-label="Site"><button className="menu-trigger" onClick={onPlugins}>Plugins</button><button className="menu-trigger" onClick={() => setAbout(true)}>About</button>{mode === 'ready' && <button className="menu-trigger" onClick={() => void sync.signOut().catch(() => {})}>Sign out</button>}<ThemeMenu /></nav></div></header>
+    <header className="site-header"><div className="site-bound site-nav"><Brand /><nav aria-label="Site"><button className="menu-trigger" onClick={onPlugins}>Plugins</button>{window.sceneMarginDesktop && <button className="menu-trigger" onClick={() => setStorage(true)}>Storage</button>}<button className="menu-trigger" onClick={() => setAbout(true)}>About</button>{mode === 'ready' && !window.sceneMarginDesktop && <button className="menu-trigger" onClick={() => void sync.signOut().catch(() => {})}>Sign out</button>}<ThemeMenu /></nav></div></header>
     <main className="site-bound library" aria-label="Document library">
       <div className="library-intro">
         <h1>Scripts</h1>
@@ -94,5 +96,6 @@ export function Library({ drafts, onNew, onOpen, onRename, onDuplicate, onDelete
       </section>
     </main>
     {about && <AboutDialog onClose={() => setAbout(false)} />}
+    {storage && <DesktopStorage onClose={() => setStorage(false)} />}
   </div>
 }

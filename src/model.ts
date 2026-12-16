@@ -28,8 +28,13 @@ export type ParagraphFormatting = {
   alignment?: Alignment; indent?: number; paragraphStyle?: ParagraphStyle; lineHeight?: number; spaceAfter?: number;
 }
 export type EmbeddedImage = { src: string; alt: string }
-/** sceneNumber is a number the writer fixed, such as 12A. Scene headings without one are numbered automatically. */
-export type Block = ParagraphFormatting & { kind: Kind; text: string; spans?: TextSpan[]; checked?: boolean; sceneNumber?: string; image?: EmbeddedImage; table?: ScriptTable; dual?: DualDialogue }
+/**
+ * sceneNumber is a number the writer fixed, such as 12A. Scene headings without one are numbered automatically.
+ * synopsis and status belong to outline headings: a short summary of what happens, and how far along the part is.
+ */
+export type Block = ParagraphFormatting & { kind: Kind; text: string; spans?: TextSpan[]; checked?: boolean; sceneNumber?: string;
+  synopsis?: string; status?: SceneStatus; image?: EmbeddedImage; table?: ScriptTable; dual?: DualDialogue }
+export type SceneStatus = 'outlined' | 'drafted' | 'revise' | 'done'
 /** Two speeches spoken at the same time, printed side by side: the left one first. */
 export type DualDialogue = [Block[], Block[]]
 /** A grid whose cells hold ordinary script paragraphs. Widths are shares of the text width. */
@@ -40,13 +45,21 @@ export type Format = 'film' | 'tv' | 'stage' | 'podcast' | 'video' | 'game' | 'f
 export type Template = {
   id: string; format: Format; name: string; description: string; kinds: Kind[]; blocks: Block[]
 }
-export type DocumentTab = { id: string; name: string; parentId: string | null; blocks: Block[]; comments?: ScriptComment[] }
+export type DocumentTab = { id: string; name: string; parentId: string | null; blocks: Block[]; comments?: ScriptComment[];
+  /** A format for this tab alone, such as a podcast episode in a film project. Without it, the tab uses the project's. */
+  format?: Format }
 export type Draft = { id: string; name: string; template: Template; tabs: DocumentTab[]; updatedAt: number; revision?: string;
-  page?: PageSetup; titlePage?: TitlePage; sceneNumbers?: boolean }
+  page?: PageSetup; titlePage?: TitlePage; sceneNumbers?: boolean;
+  /** Words spell check should accept in this script, such as invented names. */
+  dictionary?: string[] }
 export type LegacyDraft = Omit<Draft, 'tabs'> & { blocks: Block[] }
 
 export const formats: Format[] = ['film', 'tv', 'stage', 'podcast', 'video', 'game', 'freeform']
 export const outlineKinds: Kind[] = ['act', 'scene', 'segment', 'shot', 'section']
+export const sceneStatuses: SceneStatus[] = ['outlined', 'drafted', 'revise', 'done']
+export const statusNames: Record<SceneStatus, string> = { outlined: 'Outlined', drafted: 'Drafted', revise: 'Needs work', done: 'Done' }
+export const isSceneStatus = (value: unknown): value is SceneStatus => sceneStatuses.includes(value as SceneStatus)
+export const synopsisLimit = 2000
 /** Blocks that hold other blocks or a picture, rather than text of their own. A template never lists them. */
 export const embedKinds: Kind[] = ['image', 'table', 'dual']
 /** What one side of dual dialogue can hold. */
@@ -89,6 +102,49 @@ export const templates: Template[] = [
     kinds: ['action', 'line', 'title', 'section', 'bullet', 'numbered', 'scene', 'direction'], blocks: [{ kind: 'action', text: '' }],
   },
 ]
+
+/** The format and element types a tab is written in: its own format if it has one, or the project's. */
+export function tabTemplate(draft: Pick<Draft, 'template'>, tab: Pick<DocumentTab, 'format'>): Template {
+  if (!tab.format || tab.format === draft.template.format) return draft.template
+  return templates.find(template => template.format === tab.format) ?? draft.template
+}
+
+/** For each element type, the types that play the same part in other formats, closest first. */
+const counterparts: Partial<Record<Kind, Kind[]>> = {
+  scene: ['scene', 'segment', 'shot', 'section'], segment: ['segment', 'scene', 'shot', 'section'], shot: ['shot', 'scene', 'segment', 'section'],
+  act: ['act', 'section', 'title', 'segment', 'scene'], section: ['section', 'act', 'segment', 'scene', 'shot'], title: ['title', 'act', 'section', 'segment', 'scene'],
+  character: ['character', 'speaker'], speaker: ['speaker', 'character'],
+  dialogue: ['dialogue', 'voiceover', 'line'], voiceover: ['voiceover', 'dialogue', 'line'], line: ['line', 'dialogue', 'voiceover'],
+  action: ['action', 'direction'], direction: ['direction', 'action'], parenthetical: ['parenthetical', 'direction'],
+  transition: ['transition'], audio: ['audio'], screen: ['screen'], choice: ['choice'], outcome: ['outcome'],
+}
+
+/** The element type that does the same job in a format with these types, or its ordinary paragraph. */
+export function convertKind(kind: Kind, kinds: Kind[]): Kind {
+  if (kinds.includes(kind) || isListKind(kind) || embedKinds.includes(kind)) return kind
+  return counterparts[kind]?.find(item => kinds.includes(item)) ?? plainKind(kinds)
+}
+
+/**
+ * Moves blocks into a format with these element types, each becoming its nearest match. Details only some types
+ * can carry, such as a scene number, stay where the new type allows them. Dual dialogue splits into one speech after
+ * the other where the format has no speakers.
+ */
+export function convertBlocks(blocks: Block[], kinds: Kind[]): Block[] {
+  const speaks = speechKinds.every(kind => kinds.includes(kind))
+  return blocks.flatMap((block): Block[] => {
+    if (block.dual) {
+      const sides = block.dual.map(side => convertBlocks(side, kinds))
+      return speaks ? [{ ...block, dual: [sides[0], sides[1]] }] : [...sides[0], ...sides[1]]
+    }
+    if (block.table) return [{ ...block, table: { ...block.table, rows: block.table.rows.map(row => row.map(cell => ({ ...cell, blocks: convertBlocks(cell.blocks, kinds) }))) } }]
+    const kind = convertKind(block.kind, kinds)
+    if (kind === block.kind) return [block]
+    const { sceneNumber, synopsis, status, ...rest } = block
+    return [{ ...rest, kind, ...(kind === 'scene' && sceneNumber ? { sceneNumber } : {}),
+      ...(outlineKinds.includes(kind) ? { ...(synopsis ? { synopsis } : {}), ...(status ? { status } : {}) } : {}) }]
+  })
+}
 
 /** The ordinary paragraph of a format. */
 export const plainKind = (kinds: Kind[]): Kind => kinds.includes('action') ? 'action' : kinds.includes('direction') ? 'direction' : kinds[0]
@@ -246,7 +302,7 @@ function parseTable(value: unknown, kinds: Kind[]): ScriptTable {
 
 export function parseBlocks(value: unknown, kinds: Kind[], max = 20_000, embeds = true): Block[] {
   return list(value, max, 'script blocks').map(entry => {
-    const { kind, text, spans, alignment, indent, paragraphStyle, lineHeight, spaceAfter, checked, sceneNumber, image, table, dual } = object(entry)
+    const { kind, text, spans, alignment, indent, paragraphStyle, lineHeight, spaceAfter, checked, sceneNumber, synopsis, status, image, table, dual } = object(entry)
     if (!isKind(kind) || (!kinds.includes(kind) && !isListKind(kind) && !(embeds && embedKinds.includes(kind)))) throw new Error('A script block has an unsupported type.')
     const content = string(text, 250_000, 'block text', true)
     if (kind === 'image') return { kind, text: '', image: parseImage(image) }
@@ -257,11 +313,15 @@ export function parseBlocks(value: unknown, kinds: Kind[], max = 20_000, embeds 
       || (spaceAfter !== undefined && !within(spaceAfter, 0, 48)) || (paragraphStyle !== undefined && !isParagraphStyle(paragraphStyle))
       || (checked !== undefined && typeof checked !== 'boolean')) throw new Error('A script block has unsupported paragraph formatting.')
     if (sceneNumber !== undefined && (kind !== 'scene' || !cleanSceneNumber(sceneNumber))) throw new Error('A scene number can be up to 8 letters, digits, dots or hyphens, on a scene heading.')
+    if ((synopsis !== undefined || status !== undefined) && !outlineKinds.includes(kind)) throw new Error('Only headings can have a synopsis or status.')
+    if (status !== undefined && !isSceneStatus(status)) throw new Error('A heading has an unsupported status.')
+    const summary = synopsis === undefined ? '' : string(synopsis, synopsisLimit, 'synopsis', true).trim()
     return { kind, text: content, ...(spans === undefined ? {} : { spans: parseSpans(spans, content.length) }),
       ...(alignment ? { alignment } : {}), ...(within(indent, 0, 160) && indent ? { indent } : {}),
       ...(isParagraphStyle(paragraphStyle) ? { paragraphStyle } : {}), ...(within(lineHeight, 1, 3) ? { lineHeight } : {}),
       ...(within(spaceAfter, 0, 48) ? { spaceAfter } : {}), ...(kind === 'checklist' && checked ? { checked: true } : {}),
-      ...(sceneNumber !== undefined ? { sceneNumber: cleanSceneNumber(sceneNumber) } : {}) }
+      ...(sceneNumber !== undefined ? { sceneNumber: cleanSceneNumber(sceneNumber) } : {}),
+      ...(summary ? { synopsis: summary } : {}), ...(isSceneStatus(status) ? { status } : {}) }
   })
 }
 

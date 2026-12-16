@@ -80,3 +80,29 @@ test('refuses a keep count it cannot use', () => {
     assert.match(refused.stderr, /--backup-keep/)
   }
 })
+
+test('checks that every snapshot and copy can be restored', async () => {
+  const backups = join(folder, 'checked')
+  mkdirSync(backups)
+  const { output } = await startUntil(['--backup-dir', backups], environment('checks'), /Checked \d+ backups?\. /)
+  assert.match(output, /Checked 2 backups\. All can be restored\./)
+
+  // A damaged copy and a copy that isn't a database are both reported, with where they are.
+  const copy = join(backups, today)
+  const bytes = readFileSync(copy)
+  bytes.fill(0x55, 100, bytes.length)
+  writeFileSync(copy, bytes)
+  writeFileSync(join(backups, '2020-01-01.db'), 'not a database')
+  const { output: again } = await startUntil(['--backup-dir', backups], environment('checks'), /can't be restored:[\s\S]*2020-01-01[\s\S]*\n.*\n/)
+  assert.match(again, /Checked 3 backups\. 2 can't be restored:/)
+  assert.ok(again.includes(copy), 'names the damaged copy')
+})
+
+test('turns the checks off with 0, and refuses a negative number of days', async () => {
+  const { output } = await startUntil(['--check-backups-days', '0'], environment('unchecked'), /Scene Margin is at/)
+  await new Promise(resolve => setTimeout(resolve, 500))
+  assert.doesNotMatch(output, /Checked/)
+  const refused = spawnSync(process.execPath, [program, '--check-backups-days', '-1'], { env: environment('refused-check'), encoding: 'utf8' })
+  assert.equal(refused.status, 1)
+  assert.match(refused.stderr, /--check-backups-days/)
+})

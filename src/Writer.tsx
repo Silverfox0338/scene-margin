@@ -1,11 +1,16 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { cleanWord, dictionaryLimit } from './dictionary'
 import { flushSync } from 'react-dom'
 import { useEditorState } from '@tiptap/react'
-import { History, Info, AlignCenter, AlignJustify, AlignLeft, AlignRight, ArrowDownToLine, ArrowDownRight, AudioLines, Bold, Braces, Captions, Check, ChevronDown, CircleAlert, Clapperboard, Columns2, Command as CommandIcon, FilePenLine, FileText, Film, FolderOpen, Hash, Highlighter, ImagePlus, Italic, Keyboard, ListChecks, Maximize, MessageSquare, Minimize, PanelLeft, PanelRight, Plus, Printer, Puzzle, Redo2, Ruler, Search, Strikethrough, Table, Underline, Undo2, UserRound, X } from 'lucide-react'
+import type { Node as PMNode } from '@tiptap/pm/model'
+import { History, Info, AlignCenter, AlignJustify, AlignLeft, AlignRight, ArrowDownToLine, ArrowDownRight, AudioLines, Bold, Braces, Captions, Check, ChevronDown, CircleAlert, Clapperboard, FileDown, Columns2, Command as CommandIcon, FilePenLine, FileText, Film, FolderOpen, Hash, Highlighter, ImagePlus, Italic, Keyboard, ListChecks, Maximize, MessageSquare, Minimize, FileType, NotebookPen, PanelLeft, PanelRight, Plus, Printer, Puzzle, Redo2, Ruler, Search, Strikethrough, Table, Underline, Undo2, UserRound, X } from 'lucide-react'
 import type { ExtraWords } from './autocomplete'
 import { Dialog, FormatIcon } from './dialogs'
-import { checkFinalDraft, checkPlainText, type ExportLoss } from './exportCheck'
-import { editorBlocks, hasFixedScenes, insertBlocks, jumpTo, setAlignment, setKind, setSceneNumbers } from './editor'
+import { checkFinalDraft, checkPlainText, checkWord, type ExportLoss } from './exportCheck'
+import { exportWord } from './exportWord'
+import { editorBlocks, hasFixedScenes, insertBlocks, jumpTo, moveBlocks, setHeadingDetails, setAlignment, setKind, setSceneNumbers } from './editor'
+import { sectionEnd } from './sceneMove'
+import { HeadingDetails } from './HeadingDetails'
 import { SceneNumberDialog } from './SceneNumberDialog'
 import { AboutDialog } from './About'
 import { sceneLabels } from './sceneNumbers'
@@ -26,12 +31,15 @@ import { EditorMenu, type MenuAction } from './EditorMenu'
 import { EditorToolbar, zoomOptions } from './EditorToolbar'
 import { CommentsPanel } from './CommentsPanel'
 import { FindBar } from './FindBar'
+import { RenameCharacter } from './RenameCharacter'
+import { cueKinds, cueName, renameEdits } from './characters'
+import { editTabs, tabDoc } from './projectSearch'
 import { clearFormatting, removeCommentAnchor, revealComment } from './editorActions'
-import { alignments, blockNames, textFormats, type Block, type DocumentTab, type Draft, type ScriptComment } from './model'
+import { alignments, blockNames, outlineKinds, textFormats, type Block, type DocumentTab, type Draft, type SceneStatus, type ScriptComment, tabTemplate } from './model'
 import { PluginDialogs, PluginToolsPanel, snippetsFor } from './PluginTools'
 import { shortcutOwners, showShortcut, suits, type CommandMenu, type Installed } from './plugins'
 import { usePlugins, type PluginHost } from './usePlugins'
-import { backup, download, fileName } from './storage'
+import { backup, download, downloadBytes, fileName } from './storage'
 import { setAppearance, themeLabels, themes, useAppearance } from './appearance'
 import './editor.css'
 import './pages.css'
@@ -82,11 +90,11 @@ function DocumentTitle({ name, onRename }: { name: string; onRename: (name: stri
   </h1>
 }
 
-export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRename, onTabs, onSelectTab, onComments, onProject, ...nav }: Nav & {
+export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRename, onTabs, onTabContents, onSelectTab, onComments, onProject, ...nav }: Nav & {
   draft: Draft; tab: DocumentTab; split?: SplitView; status: SaveStatus; plugins: Installed[]; host: PluginHost;
   onEdit: (tabId: string, blocks: Block[]) => void; onRename: (name: string) => void;
   onProject: (changes: Partial<Draft>) => void;
-  onTabs: (tabs: DocumentTab[]) => void; onSelectTab: (id: string, split?: SplitView) => void;
+  onTabs: (tabs: DocumentTab[], replaced?: Record<string, Block[]>) => void; onTabContents: (contents: Record<string, Block[]>) => void; onSelectTab: (id: string, split?: SplitView) => void;
   onComments: (tabId: string, comments: ScriptComment[], blocks?: Block[]) => void;
 }) {
   const server = useServer()
@@ -99,6 +107,8 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
   const [share, setShare] = useState(.5)
   const editor = reports[active]?.editor ?? null
   const pageStarts = reports[active]?.starts ?? []
+  /** The editors of the tabs on screen, by tab, so project-wide changes to them can be undone. */
+  const openEditors = Object.fromEntries(panes.flatMap(({ slot, tab: shown }) => reports[slot] ? [[shown.id, reports[slot].editor]] : []))
   const editorState = useEditorState({ editor, selector: ({ editor }) => editor && ({
     index: editor.state.selection.$from.index(0), position: editor.state.selection.from, kind: editor.state.selection.$from.parent.attrs.kind,
     heading: editor.state.selection.$from.depth === 1 && !!editor.state.selection.$from.parent.textContent.trim(),
@@ -125,17 +135,33 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
   const drawer = panelOpen ? 'tools' : outlineOpen ? 'outline' : undefined
   const appearance = useAppearance()
   const [printing, setPrinting] = useState<'tab' | 'all'>()
+  const [pdfError, setPdfError] = useState('')
   // Zero means fit the page to the window, up to full size.
   const [zoom, setZoom] = useState(0)
   const [writerNotice, setWriterNotice] = useState('')
   const [pendingExport, setPendingExport] = useState<{ format: string; losses: ExportLoss[]; run: () => void }>()
+  const [detailsDialog, setDetailsDialog] = useState<{ index: number; heading: string; synopsis: string; status: SceneStatus | null }>()
   const [sceneDialog, setSceneDialog] = useState<{ index: number; heading: string; label: string; fixed: boolean; others: string[] }>()
   const [searchMode, setSearchMode] = useState<'find' | 'replace'>()
+  const [renaming, setRenaming] = useState<{ docs: PMNode[]; initial?: string }>()
   const searchField = useRef<HTMLInputElement>(null)
-  const { kinds, format } = draft.template
+  // The open tab may have a format of its own.
+  const template = tabTemplate(draft, tab)
+  const { kinds, format } = template
   /** Scripts with character names and dialogue can put two speeches side by side. */
   const speaks = kinds.includes('character') && kinds.includes('dialogue')
+  /** Scripts with character or speaker cues can rename who speaks. */
+  const hasCues = kinds.some(item => cueKinds.includes(item))
   const comments = tab.comments ?? []
+  const dictionary = useRef(draft.dictionary ?? [])
+  dictionary.current = draft.dictionary ?? []
+  // "Add to dictionary" in the desktop app's right-click menu adds the word to this script's list.
+  useEffect(() => window.sceneMarginDesktop?.onAddWord(word => {
+    const clean = cleanWord(word)
+    if (clean && !dictionary.current.some(item => item.toLowerCase() === clean.toLowerCase()) && dictionary.current.length < dictionaryLimit) {
+      onProject({ dictionary: [...dictionary.current, clean].sort((a, b) => a.localeCompare(b)) })
+    }
+  }), [onProject])
   const imageSize = draft.tabs.reduce((total, item) => total + item.blocks.reduce((size, block) => size + (block.image?.src.length ?? 0), 0), 0)
   const kind = editorState?.kind ?? kinds[0]
   const wordCount = tab.blocks.reduce((sum, block) => sum + (plainText(block).match(/\S+/gu)?.length ?? 0), 0)
@@ -143,7 +169,8 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
   const modifier = isMac ? '⌘' : 'Ctrl'
 
   const narrow = useNarrow()
-  const page = useMemo(() => draft.page ?? formatPage(format), [draft.page, format])
+  // Paper and margins belong to the project, so every tab shares them.
+  const page = useMemo(() => draft.page ?? formatPage(draft.template.format), [draft.page, draft.template.format])
   const sceneNumbers = !!draft.sceneNumbers
   const layoutOptions = useMemo(() => ({ page, format, sceneNumbers }), [page, format, sceneNumbers])
   const paged = (appearance.view ?? (narrow ? 'continuous' : 'pages')) === 'pages'
@@ -260,6 +287,24 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
     selectTab(id)
     target?.commands.focus(undefined, { scrollIntoView: false })
   }
+  function openRename() {
+    if (!editor) return
+    const { parent } = editor.state.selection.$from
+    const initial = cueKinds.includes(parent.attrs.kind) ? cueName(parent.textContent).name.toUpperCase() : undefined
+    setRenaming({ initial, docs: orderedTabs(draft.tabs).map(({ tab: item }) => openEditors[item.id]?.state.doc ?? tabDoc(editor.schema, item.blocks)) })
+  }
+  function renameCharacter(from: string, to: string, mentions: boolean) {
+    if (!editor) return
+    const done = editTabs(editor.schema, draft.tabs, openEditors, doc => renameEdits(doc, from, to, mentions))
+    if (Object.keys(done.contents).length) onTabContents(done.contents)
+    setRenaming(undefined)
+    editor.commands.focus(undefined, { scrollIntoView: false })
+  }
+  /** Goes to a tab that holds search matches, keeping Find open. */
+  function searchTab(id: string) {
+    if (id === tab.id) return
+    onSelectTab(id, id === other?.id ? { active: active ? 0 : 1, other: tab.id } : undefined)
+  }
   function openBeside(id: string) { selectTab(id, { active: active ? 0 : 1, other: tab.id }) }
   function closePane(slot: 0 | 1) {
     if (!other) return
@@ -289,6 +334,8 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
     if (losses.length) setPendingExport({ format, losses, run })
     else run()
   }
+  /** A single tab exports in its own format. */
+  const exported = (all: boolean): Draft => all ? draft : { ...draft, template }
   function exportText(all = false) {
     checked('Plain text', checkPlainText(draft, all ? tabsInOrder(draft) : [tab]), () => writeText(all))
   }
@@ -299,11 +346,31 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
   }
   function exportScript(all = false) {
     const tabs = all ? tabsInOrder(draft) : [tab]
-    checked('Final Draft', checkFinalDraft(draft, tabs), () => download(`${fileName(draft)}.fdx`, exportFinalDraft(draft, tabs), 'application/xml;charset=utf-8'))
+    checked('Final Draft', checkFinalDraft(exported(all), tabs), () => download(`${fileName(draft)}.fdx`, exportFinalDraft(exported(all), tabs), 'application/xml;charset=utf-8'))
+  }
+  function exportDocx(all = false) {
+    const tabs = all ? tabsInOrder(draft) : [tab]
+    checked('Word', checkWord(exported(all), tabs), () => downloadBytes(`${fileName(draft)}.docx`, exportWord(exported(all), tabs), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'))
   }
   function printDocument(all = false) {
     flushSync(() => setPrinting(all ? 'all' : 'tab'))
     try { window.print() } finally { setPrinting(undefined) }
+  }
+  /** The desktop app saves a PDF of the printed pages straight to a file, without the print dialog. */
+  async function savePdf(all = false) {
+    const desktop = window.sceneMarginDesktop
+    if (!desktop) return
+    flushSync(() => setPrinting(all ? 'all' : 'tab'))
+    try { await desktop.savePdf(fileName(draft)) } catch (error) {
+      setPdfError(error instanceof Error ? error.message : 'The PDF could not be saved.')
+    } finally { setPrinting(undefined) }
+  }
+  const desktopPdf = !!window.sceneMarginDesktop
+  function openDetails(index: number) {
+    if (!editor) return
+    const block = editorBlocks(editor)[index]
+    if (!block || !outlineKinds.includes(block.kind) || !block.text.trim()) return
+    setDetailsDialog({ index, heading: block.text, synopsis: block.synopsis ?? '', status: block.status ?? null })
   }
   function openSceneNumber() {
     if (!editor) return
@@ -354,6 +421,7 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
             { label: 'Select all', shortcut: isMac ? '⌘ A' : 'Ctrl A', run: () => { editor?.chain().focus().selectAll().run() } },
             { label: 'Find…', icon: <Search size={16} />, shortcut: `${modifier} F`, run: () => openSearch('find') },
             { label: 'Find and replace…', shortcut: isMac ? '⌥ ⌘ F' : 'Ctrl H', run: () => openSearch('replace') },
+            ...(hasCues ? [{ label: 'Rename character…', icon: <UserRound size={16} />, run: openRename }] : []),
             ...apart(commandItems('edit')),
           ]} />
           <EditorMenu label="Insert" items={[...kinds.map(item => {
@@ -376,6 +444,8 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
             { label: 'Clear formatting', run: () => { if (editor) clearFormatting(editor) } },
             ...(speaks ? [{ label: editorState?.dual === 'split' ? 'Undo dual dialogue' : 'Dual dialogue', icon: <Columns2 size={16} />, separated: true,
               disabled: !editorState?.dual, run: () => { if (editor) toggleDual(editor) } }] : []),
+            { label: 'Synopsis and status…', icon: <NotebookPen size={16} />, separated: true,
+              disabled: !editorState?.heading || !outlineKinds.includes(editorState.kind), run: () => { if (editorState) openDetails(editorState.index) } },
             ...(isScreenplay(format) ? [
               { label: 'Scene number…', icon: <Hash size={16} />, separated: true, disabled: !sceneNumbers || editorState?.kind !== 'scene' || !editorState.heading, run: openSceneNumber },
               { label: 'Keep current scene numbers', disabled: !sceneNumbers, run: keepSceneNumbers },
@@ -392,6 +462,7 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
             { label: 'Pages', checked: paged, separated: true, run: () => setAppearance({ view: 'pages' }) },
             { label: 'Continuous', checked: !paged, run: () => setAppearance({ view: 'continuous' }) },
             { label: 'Rulers', checked: appearance.rulers, disabled: !paged || narrow, run: () => setAppearance({ rulers: !appearance.rulers }) },
+            { label: 'Typewriter scrolling', checked: !!appearance.typewriter, run: () => setAppearance({ typewriter: !appearance.typewriter }) },
             ...themes.map((theme, index) => ({ label: themeLabels[theme], checked: appearance.theme === theme, separated: !index, run: () => setAppearance({ theme }) })),
             { label: 'Keep page white', checked: appearance.whitePage, separated: true, run: () => setAppearance({ whitePage: !appearance.whitePage }) },
           ]} />
@@ -406,10 +477,14 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
         <EditorMenu label="Export" icon={<ArrowDownToLine size={16} />} extraClass="export-control" items={[
           { label: draft.tabs.length > 1 ? 'Plain text (current tab)' : 'Plain text', icon: <FileText size={16} />, run: () => exportText() },
           { label: draft.tabs.length > 1 ? 'Final Draft (current tab)' : 'Final Draft (.fdx)', icon: <Clapperboard size={16} />, run: () => exportScript() },
-          { label: draft.tabs.length > 1 ? 'Print current tab' : 'Print or save as PDF', icon: <Printer size={16} />, run: () => printDocument() },
+          { label: draft.tabs.length > 1 ? 'Word (current tab)' : 'Word (.docx)', icon: <FileType size={16} />, run: () => exportDocx() },
+          ...(desktopPdf ? [{ label: draft.tabs.length > 1 ? 'PDF (current tab)' : 'PDF', icon: <FileDown size={16} />, run: () => void savePdf() }] : []),
+          { label: draft.tabs.length > 1 ? 'Print current tab' : desktopPdf ? 'Print' : 'Print or save as PDF', icon: <Printer size={16} />, run: () => printDocument() },
           ...(draft.tabs.length > 1 ? [
+            ...(desktopPdf ? [{ label: 'PDF (all tabs)', icon: <FileDown size={16} />, run: () => void savePdf(true) }] : []),
             { label: 'Plain text (all tabs)', icon: <FileText size={16} />, run: () => exportText(true) },
             { label: 'Final Draft (all tabs)', icon: <Clapperboard size={16} />, run: () => exportScript(true) },
+            { label: 'Word (all tabs)', icon: <FileType size={16} />, run: () => exportDocx(true) },
             { label: 'Print all tabs', icon: <Printer size={16} />, run: () => printDocument(true) },
           ] : []),
           ...tools.enabled.flatMap(plugin => plugin.exporters.map(exporter => ({ label: `${exporter.label} (.${exporter.extension})`, icon: <Puzzle size={16} />, disabled: tools.busy, run: () => tools.exportWith(plugin, exporter) }))),
@@ -420,20 +495,27 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
     {editor && <EditorToolbar key={`${active}:${tab.id}`} split={!!other} onSplit={toggleSplit} editor={editor} kinds={kinds} hidden={focus} onZoom={setZoom}
       outline={outlineOpen} tools={panelOpen} search={!!searchMode} onOutline={toggleOutline}
       onTools={() => togglePanel()} onSearch={() => searchMode ? closeSearch() : openSearch('find')}
-      extraCommands={tools.enabled.flatMap(plugin => plugin.commands.filter(command => command.menu && suits(command, format)).map(command => ({ name: command.label, keywords: plugin.name, run: () => tools.run(plugin, command) })))}
-      onPrint={() => printDocument()} onComments={() => openPanel('comments')} imageSize={imageSize} commentCount={comments.length}
+      extraCommands={[...(hasCues ? [{ name: 'Rename character', keywords: 'replace name everywhere', run: openRename }] : []), ...tools.enabled.flatMap(plugin => plugin.commands.filter(command => command.menu && suits(command, format)).map(command => ({ name: command.label, keywords: plugin.name, run: () => tools.run(plugin, command) })))]}
+      onPrint={() => printDocument()} onComments={() => openPanel('comments')} dictionary={draft.dictionary ?? []} onDictionary={words => onProject({ dictionary: words })} imageSize={imageSize} commentCount={comments.length}
       onAddComment={(comment, blocks) => { onComments(tab.id, [...comments, comment], blocks); openPanel('comments') }} />}
-    {searchMode && editor && <FindBar key={active} editor={editor} mode={searchMode} field={searchField} onMode={setSearchMode} onClose={closeSearch} />}
+    {searchMode && editor && <FindBar editor={editor} mode={searchMode} field={searchField} onMode={setSearchMode} onClose={closeSearch}
+      draft={draft} tabId={tab.id} open={openEditors}
+      onGoToTab={searchTab} onTabContents={onTabContents} />}
     {drawer && <button className="drawer-backdrop" aria-label="Close sidebar" onClick={closeDrawers} />}
     {outlineOpen && <DocumentSidebar draft={draft} tab={tab} beside={other} onOpenBeside={openBeside} index={editorState?.index} onChange={onTabs} onSelect={goToTab} onClose={() => setOutlineOpen(false)} onJump={index => {
       closeOnPhone()
       if (editor) jumpTo(editor, index)
+    }} onDetails={openDetails} onMove={(heading, target, keyboard) => {
+      if (!editor) return
+      const blocks = editorBlocks(editor)
+      if (!blocks[heading]) return
+      return moveBlocks(editor, heading, sectionEnd(blocks, heading), target, !keyboard)
     }} />}
     <main className={`workspace ${other ? 'split' : ''}`} aria-label="Writing workspace" style={{ '--first': `${share}fr`, '--second': `${1 - share}fr` } as CSSProperties}>
       {panes.map(({ slot, tab: shown }, order) => <Fragment key={slot}>
         {!!order && <PaneDivider share={share} stacked={stacked} onChange={setShare} />}
-        <ScriptPane draft={draft} tab={shown} slot={slot} active={slot === active} beside={other && (shown === tab ? other : tab)} options={layoutOptions} paged={paged}
-          rulers={paged && appearance.rulers && !narrow && !focus} narrow={narrow} zoom={zoom} words={words} onEdit={onEdit} onPage={next => onProject({ page: next })} onTitle={() => openPanel('page')}
+        <ScriptPane key={tabTemplate(draft, shown).format} draft={draft} tab={shown} slot={slot} active={slot === active} beside={other && (shown === tab ? other : tab)} options={layoutOptions} paged={paged}
+          rulers={paged && appearance.rulers && !narrow && !focus} narrow={narrow} zoom={zoom} words={words} typewriter={!!appearance.typewriter} onEdit={onEdit} onPage={next => onProject({ page: next })} onTitle={() => openPanel('page')}
           onReport={report} onActivate={() => { if (other) selectTab(other.id) }} onChoose={goToTab} onClose={() => closePane(slot)}
           notice={slot === active && <>
             {status.type === 'error' && <p className="save-error" role="alert"><CircleAlert size={17} /> {status.message}</p>}
@@ -464,12 +546,16 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
       : <PluginToolsPanel tools={tools} kinds={kinds} onManage={() => show(nav.onPlugins)} onJump={jump} onSnippet={snippet => { if (editor) { insertBlocks(editor, snippet.blocks); closeOnPhone() } }} />}
     </aside>}
     {about && <AboutDialog onClose={() => setAbout(false)} />}
+    {pdfError && <Dialog title="Couldn’t save the PDF" onClose={() => setPdfError('')}>
+      <p className="inline-error" role="alert">{pdfError}</p>
+      <div className="dialog-actions"><button className="button primary" onClick={() => setPdfError('')}>OK</button></div>
+    </Dialog>}
     {printing && editor && <PrintPages key={printing} editor={editor} draft={draft} tabId={tab.id} all={printing === 'all'} options={layoutOptions} />}
     <footer className="statusbar">
       <div className="document-status">{draft.tabs.length > 1 && !focus && <button className="status-tab" title={tab.name} onClick={toggleOutline}>{tab.name}</button>}<span>Page {Math.min(currentPage, pageCount)} of {pageCount}</span><span>{wordCount.toLocaleString()} {wordCount === 1 ? 'word' : 'words'}</span>
         {!focus && tools.enabled.flatMap(plugin => plugin.status.map(item => ({ plugin, item, text: tools.live[plugin.id]?.status[item.id] }))).filter(({ text }) => text).map(({ plugin, item, text }) =>
           <span key={`${plugin.id}/${item.id}`} className="plugin-status" title={`${item.label} (${plugin.name})`}>{text}</span>)}</div>
-      <div className="document-status"><span className="status-format"><FormatIcon format={format} size={13} />{draft.template.name}</span>
+      <div className="document-status"><span className="status-format"><FormatIcon format={format} size={13} />{template.name}</span>
         <label className="tool-select"><span className="sr-only">Zoom</span><select value={zoom} onChange={event => setZoom(Number(event.target.value))}>
           <option value={0}>Fit</option>{zoomOptions.map(item => <option key={item} value={item}>{item}%</option>)}
         </select><ChevronDown size={12} /></label></div>
@@ -481,6 +567,11 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
       <div className="dialog-actions"><button className="button quiet" autoFocus onClick={() => setPendingExport(undefined)}>Cancel</button>
         <button className="button primary" onClick={() => { pendingExport.run(); setPendingExport(undefined) }}>Export anyway</button></div>
     </Dialog>}
+    {renaming && <RenameCharacter {...renaming} onClose={() => setRenaming(undefined)} onRename={renameCharacter} />}
+    {detailsDialog && <HeadingDetails {...detailsDialog} onClose={() => setDetailsDialog(undefined)} onSave={(synopsis, status) => {
+      if (editor) setHeadingDetails(editor, detailsDialog.index, synopsis, status)
+      setDetailsDialog(undefined)
+    }} />}
     {sceneDialog && <SceneNumberDialog {...sceneDialog} onClose={() => setSceneDialog(undefined)} onSave={number => {
       if (editor) setSceneNumbers(editor, new Map([[sceneDialog.index, number]]))
       setSceneDialog(undefined)

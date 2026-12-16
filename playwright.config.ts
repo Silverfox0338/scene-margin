@@ -4,6 +4,8 @@ const deployedURL = process.env.SCENEMARGIN_TEST_BASE_URL
 
 export default defineConfig({
   testDir: './tests',
+  // The desktop app has its own config: playwright.desktop.config.ts.
+  testIgnore: 'desktop/**',
   outputDir: process.env.SCENEMARGIN_TEST_OUTPUT || './test-results',
   timeout: 35_000,
   // Shared CI machines are slower and noisier, so a timing test gets one more try there.

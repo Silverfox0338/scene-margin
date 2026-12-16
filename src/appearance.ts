@@ -5,7 +5,7 @@ export type Theme = typeof themes[number]
 export type Unit = 'in' | 'cm'
 export type PageView = 'pages' | 'continuous'
 /** An unset view follows the screen: continuous on phones, pages elsewhere. */
-export type Appearance = { theme: Theme; whitePage: boolean; unit: Unit; rulers: boolean; view?: PageView }
+export type Appearance = { theme: Theme; whitePage: boolean; unit: Unit; rulers: boolean; view?: PageView; typewriter?: boolean }
 
 export const themeLabels: Record<Theme, string> = { system: 'Match system', light: 'Light', dark: 'Dark' }
 // public/theme.js reads the same key before the app loads.
@@ -18,7 +18,7 @@ function read(): Appearance {
     const saved = JSON.parse(localStorage.getItem(storageKey) ?? '{}')
     return { theme: themes.find(theme => theme === saved.theme) ?? 'system', whitePage: saved.whitePage === true,
       unit: saved.unit === 'cm' ? 'cm' : 'in', rulers: saved.rulers !== false,
-      view: saved.view === 'pages' || saved.view === 'continuous' ? saved.view : undefined }
+      view: saved.view === 'pages' || saved.view === 'continuous' ? saved.view : undefined, ...(saved.typewriter === true ? { typewriter: true } : {}) }
   } catch { return { theme: 'system', whitePage: false, unit: 'in', rulers: true } }
 }
 

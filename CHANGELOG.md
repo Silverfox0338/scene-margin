@@ -2,6 +2,24 @@
 
 All notable changes to Scene Margin are listed here. Versions follow [semantic versioning](https://semver.org/).
 
+## Unreleased
+
+- **A format per tab.** Right-click a tab and choose **Format…** to write that tab alone in another format. Its elements convert to their nearest match, and it's laid out, printed and exported in that format.
+- **Tab menu fix.** A tab's options menu is no longer cut off by the narrow tabs panel, and right-clicking a tab opens it.
+- **Custom dictionary.** Spell check no longer marks character names, and **Spelling and grammar** has a list of other words to accept, saved with each script. In the desktop app, **Add to dictionary** in the right-click menu adds to that list.
+- **Typewriter scrolling.** **View → Typewriter scrolling** keeps the line being typed at the same height on screen.
+- **Opens offline, and installable.** The site keeps a copy of itself in the browser, so it opens while the server is down, and browsers can install it as an app over HTTPS.
+- **Direct PDF export.** The desktop app's **Export → PDF** saves a PDF without the print dialog.
+- **Backup checks.** The server confirms at start and every 7 days that each snapshot and backup copy can be restored, and logs any that can't. Set the interval with `--check-backups-days`.
+- **Word export.** **Export → Word (.docx)** writes the script laid out as it looks in Scene Margin, with a Word style for each element, the page setup and page numbers, the title page, scene numbers, dual dialogue, tables, lists, images and links. Exported files import back as the same script, tabs included.
+- **Better Word import.** Links and pictures in Word files now come in too.
+- **Scene synopsis and status.** Headings can carry a synopsis and a status, shown in the outline and kept when a scene moves. Final Draft import and export keep scene synopses as scene summaries, and the export check says when statuses or other synopses will be left out.
+- **Drag-and-drop scene reordering.** Drag a scene in the outline to move it, with its action and dialogue. An act moves with all its scenes. **Alt+Up** and **Alt+Down** do the same from the keyboard, and Undo reverses a move.
+- **Desktop app.** Scene Margin runs as an Electron app for Windows, macOS and Linux. **Offline** mode, recommended for writing on your own, needs no server. **Local server** mode runs the server privately inside the app for version history, the trash and snapshots. In both modes every script is a file in a folder you choose, on this computer or an external drive. Not released yet, and so far tested on Windows only.
+- **Project-wide search and replace.** The find bar's new **All tabs** option searches every tab in a project. It counts matches across tabs, steps from one tab into the next, lists the tabs that have matches, and replaces in all of them after a confirmation.
+- **Rename character.** **Edit → Rename character…** renames a character's cues in every tab, keeping extensions such as (V.O.), and optionally the name wherever else it's written, matching the capitals used there.
+- **Replace keeps comments.** Replaced text now keeps any comment it was anchored to, as well as its formatting.
+
 ## 1.0.0 (2026-12-15)
 
 The first public release. It is Windows-focused: built and tested on Windows in Edge and Chromium, with the server also tested on Linux. A desktop app built with Electron is planned for other platforms.
