@@ -96,6 +96,8 @@
 .outline li { position: relative; display: flex; align-items: flex-start; }
 .outline-text { display: grid; gap: 2px; min-width: 0; }
 .outline-synopsis { display: -webkit-box; overflow: hidden; color: var(--muted); font-size: 11px; line-height: 1.4; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.outline-warning { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 11px; line-height: 1.4; }
+.outline-warning.broken { color: var(--danger); }
 .outline button.active .outline-synopsis { color: inherit; opacity: 0.8; }
 .outline .outline-details { flex: none; width: 26px; height: 26px; margin: 2px 0 0 -28px; opacity: 0; color: var(--muted); }
 .outline li:hover .outline-details, .outline .outline-details:focus-visible { opacity: 1; }
@@ -234,6 +236,15 @@
 .script-block[data-script-block="transition"] { margin-left: 43%; font-weight: 700; text-align: right; }
 .script-block[data-script-block="audio"], .script-block[data-script-block="screen"], .script-block[data-script-block="choice"], .script-block[data-script-block="outcome"], .script-block[data-script-block="direction"] { margin-left: 12px; padding-left: 10px; border-left: 2px solid var(--paper-rule); }
 .script-block[data-script-block="outcome"] { margin-left: 26px; }
+/* The scene a choice leads to. Pages and print draw it from the block; the editor shows a button with the same words instead. */
+.script-block[data-target-label]::after, .choice-target { margin-inline-start: .6em; color: var(--paper-link); font-weight: 400; }
+.script-block[data-target-label]::after { content: '\2192\00a0' attr(data-target-label); }
+.script-block[data-target-missing]::after, .choice-target[data-missing] { color: var(--danger); }
+.ProseMirror .script-block[data-target-label]::after { content: none; }
+.choice-target { cursor: pointer; user-select: none; }
+.choice-target::before { content: '\2192\00a0'; }
+.choice-target:not([data-missing]):hover { text-decoration: underline; }
+.choice-target[data-missing] { cursor: default; }
 .format-podcast .script-block[data-script-block="speaker"], .format-podcast .script-block[data-script-block="dialogue"], .format-stage .script-block[data-script-block="character"] { margin-left: 0; }
 .format-podcast .script-block[data-script-block="dialogue"], .format-video .script-block[data-script-block="voiceover"] { width: auto; }
 .format-video .script-block[data-script-block="voiceover"] { margin-left: 12px; }

@@ -3,12 +3,14 @@ import { cleanWord, dictionaryLimit } from './dictionary'
 import { flushSync } from 'react-dom'
 import { useEditorState } from '@tiptap/react'
 import type { Node as PMNode } from '@tiptap/pm/model'
-import { History, Info, AlignCenter, AlignJustify, AlignLeft, AlignRight, ArrowDownToLine, ArrowDownRight, AudioLines, Bold, Braces, Captions, Check, ChevronDown, CircleAlert, Clapperboard, FileDown, Columns2, Command as CommandIcon, FilePenLine, FileText, Film, FolderOpen, Hash, Highlighter, ImagePlus, Italic, Keyboard, ListChecks, Maximize, MessageSquare, Minimize, FileType, NotebookPen, PanelLeft, PanelRight, Plus, Printer, Puzzle, Redo2, Ruler, Search, Strikethrough, Table, Underline, Undo2, UserRound, X } from 'lucide-react'
+import { History, Info, AlignCenter, AlignJustify, AlignLeft, AlignRight, ArrowDownToLine, ArrowDownRight, AudioLines, Bold, Braces, Captions, Check, ChevronDown, CircleAlert, Clapperboard, FileDown, Columns2, Command as CommandIcon, FilePenLine, FileText, Film, FolderOpen, Hash, Highlighter, ImagePlus, Italic, Keyboard, ListChecks, Maximize, MessageSquare, Minimize, FileType, NotebookPen, PanelLeft, PanelRight, Plus, Printer, Puzzle, Redo2, Ruler, Search, Strikethrough, Table, Underline, Undo2, UserRound, Waypoints, X } from 'lucide-react'
 import type { ExtraWords } from './autocomplete'
 import { Dialog, FormatIcon } from './dialogs'
 import { checkFinalDraft, checkPlainText, checkWord, type ExportLoss } from './exportCheck'
 import { exportWord } from './exportWord'
-import { editorBlocks, hasFixedScenes, insertBlocks, jumpTo, moveBlocks, setHeadingDetails, setAlignment, setKind, setSceneNumbers } from './editor'
+import { choiceTarget, editorBlocks, goToTarget, hasFixedScenes, insertBlocks, jumpTo, moveBlocks, setChoiceTarget, setHeadingDetails, setAlignment, setKind, setSceneNumbers } from './editor'
+import { ChoiceLinkDialog, type SceneOption } from './ChoiceLink'
+import { sceneTitle, writeLinks } from './branches'
 import { sectionEnd } from './sceneMove'
 import { HeadingDetails } from './HeadingDetails'
 import { SceneNumberDialog } from './SceneNumberDialog'
@@ -113,6 +115,10 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
     index: editor.state.selection.$from.index(0), position: editor.state.selection.from, kind: editor.state.selection.$from.parent.attrs.kind,
     heading: editor.state.selection.$from.depth === 1 && !!editor.state.selection.$from.parent.textContent.trim(),
     fixedScenes: hasFixedScenes(editor.state.doc), dual: dualState(editor),
+    // A choice in the script's own list can lead to a scene: whether it does, and to which block.
+    choice: editor.state.selection.$from.depth === 1 && editor.state.selection.$from.parent.attrs.kind === 'choice',
+    linked: editor.state.selection.$from.depth === 1 && !!editor.state.selection.$from.parent.attrs.target,
+    target: editor.state.selection.$from.depth === 1 ? choiceTarget(editor.state.doc, editor.state.selection.$from.index(0)) : null,
     undo: editor.can().undo(), redo: editor.can().redo(),
   }) })
   const [focus, setFocus] = useState(false)
@@ -142,6 +148,7 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
   const [pendingExport, setPendingExport] = useState<{ format: string; losses: ExportLoss[]; run: () => void }>()
   const [detailsDialog, setDetailsDialog] = useState<{ index: number; heading: string; synopsis: string; status: SceneStatus | null }>()
   const [sceneDialog, setSceneDialog] = useState<{ index: number; heading: string; label: string; fixed: boolean; others: string[] }>()
+  const [linkDialog, setLinkDialog] = useState<{ index: number; choice: string; scenes: SceneOption[]; current: number | null; linked: boolean }>()
   const [searchMode, setSearchMode] = useState<'find' | 'replace'>()
   const [renaming, setRenaming] = useState<{ docs: PMNode[]; initial?: string }>()
   const searchField = useRef<HTMLInputElement>(null)
@@ -334,23 +341,25 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
     if (losses.length) setPendingExport({ format, losses, run })
     else run()
   }
+  /** Files with no links name the scene each choice leads to after its text. */
+  const linkText = (tabs: DocumentTab[]) => tabs.map(item => ({ ...item, blocks: writeLinks(item.blocks) }))
   /** A single tab exports in its own format. */
   const exported = (all: boolean): Draft => all ? draft : { ...draft, template }
   function exportText(all = false) {
     checked('Plain text', checkPlainText(draft, all ? tabsInOrder(draft) : [tab]), () => writeText(all))
   }
   function writeText(all: boolean) {
-    const text = (blocks: Block[]) => blocks.map(plainText).join('\n\n')
+    const text = (blocks: Block[]) => writeLinks(blocks).map(plainText).join('\n\n')
     const sections = all ? orderedTabs(draft.tabs).map(({ tab }) => `${tab.name}\n\n${text(tab.blocks)}`) : [text(tab.blocks)]
     download(`${fileName(draft)}.txt`, `${draft.name}\n\n${sections.join('\n\n\n')}\n`, 'text/plain;charset=utf-8')
   }
   function exportScript(all = false) {
     const tabs = all ? tabsInOrder(draft) : [tab]
-    checked('Final Draft', checkFinalDraft(exported(all), tabs), () => download(`${fileName(draft)}.fdx`, exportFinalDraft(exported(all), tabs), 'application/xml;charset=utf-8'))
+    checked('Final Draft', checkFinalDraft(exported(all), tabs), () => download(`${fileName(draft)}.fdx`, exportFinalDraft(exported(all), linkText(tabs)), 'application/xml;charset=utf-8'))
   }
   function exportDocx(all = false) {
     const tabs = all ? tabsInOrder(draft) : [tab]
-    checked('Word', checkWord(exported(all), tabs), () => downloadBytes(`${fileName(draft)}.docx`, exportWord(exported(all), tabs), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'))
+    checked('Word', checkWord(exported(all), tabs), () => downloadBytes(`${fileName(draft)}.docx`, exportWord(exported(all), linkText(tabs)), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'))
   }
   function printDocument(all = false) {
     flushSync(() => setPrinting(all ? 'all' : 'tab'))
@@ -381,6 +390,14 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
     if (label === undefined) return
     labels.delete(index)
     setSceneDialog({ index, heading: blocks[index].text, label, fixed: !!blocks[index].sceneNumber, others: [...labels.values()] })
+  }
+  function openChoiceLink() {
+    if (!editor || editor.state.selection.$from.depth !== 1) return
+    const index = editor.state.selection.$from.index(0)
+    const blocks = editorBlocks(editor)
+    if (blocks[index]?.kind !== 'choice') return
+    const scenes = blocks.flatMap((block, at) => block.kind === 'scene' ? [{ index: at, title: sceneTitle(block.text), id: block.sceneId ?? null }] : [])
+    setLinkDialog({ index, choice: blocks[index].text, scenes, current: choiceTarget(editor.state.doc, index), linked: !!blocks[index].target })
   }
   function keepSceneNumbers() {
     if (editor) setSceneNumbers(editor, sceneLabels(editorBlocks(editor)))
@@ -444,6 +461,10 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
             { label: 'Clear formatting', run: () => { if (editor) clearFormatting(editor) } },
             ...(speaks ? [{ label: editorState?.dual === 'split' ? 'Undo dual dialogue' : 'Dual dialogue', icon: <Columns2 size={16} />, separated: true,
               disabled: !editorState?.dual, run: () => { if (editor) toggleDual(editor) } }] : []),
+            ...(kinds.includes('choice') ? [
+              { label: 'Choice leads to…', icon: <Waypoints size={16} />, separated: true, disabled: !editorState?.choice, run: openChoiceLink },
+              { label: 'Go to linked scene', disabled: editorState?.target == null, run: () => { if (editor && editorState) goToTarget(editor, editorState.index) } },
+            ] : []),
             { label: 'Synopsis and status…', icon: <NotebookPen size={16} />, separated: true,
               disabled: !editorState?.heading || !outlineKinds.includes(editorState.kind), run: () => { if (editorState) openDetails(editorState.index) } },
             ...(isScreenplay(format) ? [
@@ -571,6 +592,10 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
     {detailsDialog && <HeadingDetails {...detailsDialog} onClose={() => setDetailsDialog(undefined)} onSave={(synopsis, status) => {
       if (editor) setHeadingDetails(editor, detailsDialog.index, synopsis, status)
       setDetailsDialog(undefined)
+    }} />}
+    {linkDialog && <ChoiceLinkDialog {...linkDialog} onClose={() => setLinkDialog(undefined)} onSave={scene => {
+      if (editor) setChoiceTarget(editor, linkDialog.index, scene)
+      setLinkDialog(undefined)
     }} />}
     {sceneDialog && <SceneNumberDialog {...sceneDialog} onClose={() => setSceneDialog(undefined)} onSave={number => {
       if (editor) setSceneNumbers(editor, new Map([[sceneDialog.index, number]]))

@@ -148,3 +148,8 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .dictionary-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 0; padding: 0; max-height: 180px; overflow-y: auto; list-style: none; }
 .dictionary-list li { display: flex; align-items: center; gap: 2px; padding: 2px 2px 2px 9px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; }
 .dictionary-list .icon-button { width: 24px; height: 24px; }
+
+/* The scenes a choice can lead to. */
+.scene-choices { display: grid; gap: 2px; max-height: min(320px, 45vh); margin: 0 0 10px; padding: 0; overflow-y: auto; border: 0; }
+.scene-choices label { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+.scene-choices label.selected { background: var(--selected); color: var(--accent-ink); }

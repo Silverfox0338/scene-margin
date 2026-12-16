@@ -1,6 +1,7 @@
 import { Extension } from '@tiptap/core'
 import { Plugin, PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
+import { docScenes, linkChoice, sceneTitle } from './branches'
 import type { Format, Kind } from './model'
 import { isScreenplay } from './page'
 import { withoutContinued } from './pagination'
@@ -14,6 +15,8 @@ type Suggestion = {
   suffix: string;
   /** Whether Enter also moves on to the next line. */
   finishes: boolean;
+  /** For a choice, the scene heading it will lead to. The typed arrow is removed instead of the label being added. */
+  scene?: number;
 }
 type Found = { from: number; items: Suggestion[] }
 
@@ -41,8 +44,24 @@ function matching(values: string[], typed: string) {
   return values.filter(value => value.startsWith(start)).slice(0, limit)
 }
 
+/** Typing -> at the end of a choice offers the tab's scenes, matched anywhere in their headings. */
+function sceneLinks(state: EditorState): Found | undefined {
+  const { $from } = state.selection
+  if ($from.depth !== 1 || $from.parent.attrs.kind !== 'choice') return
+  const typed = $from.parent.textContent.match(/\s*->\s*([^>]*)$/)
+  if (!typed) return
+  const query = typed[1].trim().toUpperCase()
+  const items = docScenes(state.doc).filter(scene => scene.text.trim() && scene.text.toUpperCase().includes(query)).slice(0, limit)
+    .map(scene => ({ label: sceneTitle(scene.text), suffix: '', finishes: false, scene: scene.pos }))
+  return items.length ? { from: $from.pos - typed[0].length, items } : undefined
+}
+
 export function findSuggestions(state: EditorState, format: Format, others: KnownLine[], words: ExtraWords = {}): Found | undefined {
   const { $from, empty } = state.selection
+  if (empty && $from.depth && $from.parentOffset === $from.parent.content.size && $from.parent.textContent.length === $from.parent.content.size) {
+    const links = sceneLinks(state)
+    if (links) return links
+  }
   if (format === 'freeform' || !empty || !$from.depth || $from.parentOffset !== $from.parent.content.size) return
   const kind = $from.parent.attrs.kind as Kind
   const text = $from.parent.textContent
@@ -148,6 +167,13 @@ class SuggestionList {
     const item = found.items[index]
     const { state } = this.view
     const { $from } = state.selection
+    if (item.scene !== undefined) {
+      // The arrow and what was typed after it go, and the choice leads to the scene.
+      const tr = state.tr.delete(found.from, $from.pos)
+      linkChoice(tr, $from.before(), tr.mapping.map(item.scene))
+      this.view.dispatch(tr.scrollIntoView())
+      return false
+    }
     const tr = state.tr.replaceWith(found.from, $from.pos, state.schema.text(item.label + item.suffix, $from.marks()))
     this.view.dispatch(tr.setSelection(TextSelection.create(tr.doc, found.from + item.label.length + item.suffix.length)).scrollIntoView())
     return item.finishes

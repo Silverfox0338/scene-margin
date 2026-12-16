@@ -1,4 +1,5 @@
 import { blockNames, isListKind, type Block, type DocumentTab, type Draft, type Kind } from './model'
+import { branchReport } from './branches'
 import { formatPage } from './page'
 
 /** What a file format will lose, said before the file is written. */
@@ -46,6 +47,12 @@ const kept: Kind[] = ['scene', 'act', 'action', 'character', 'dialogue', 'parent
 const comments = (count: number) => ({ id: 'comments', text: `${plural(count, 'comment')} will be left out.` })
 const links = (count: number) => ({ id: 'links', text: `${plural(count, 'link')} will keep ${count === 1 ? 'its' : 'their'} text but lose the web address.` })
 
+/** Choices that lead to a scene. Files without links name the scene after the choice instead. */
+function choiceLinks(tabs: DocumentTab[]): ExportLoss | undefined {
+  const count = tabs.reduce((sum, tab) => sum + branchReport(tab.blocks).links, 0)
+  if (count) return { id: 'choice-links', text: `${plural(count, 'choice link')} will become text after ${count === 1 ? 'its choice' : 'each choice'}, such as “→ THE CAVE”.` }
+}
+
 /** Headings with a synopsis or a status. Final Draft keeps a synopsis only on what it writes as a scene heading. */
 function headingDetails(tabs: DocumentTab[]) {
   const headings = tabs.flatMap(tab => tab.blocks)
@@ -78,6 +85,8 @@ export function checkFinalDraft(draft: Draft, tabs: DocumentTab[]): ExportLoss[]
   const details = headingDetails(tabs)
   add('synopses', details.unplaced > 0 && `${plural(details.unplaced, 'synopsis', 'synopses')} on acts, shots or sections will be left out. Scene synopses are kept as scene summaries.`)
   add('statuses', details.statuses > 0 && `${plural(details.statuses, 'heading status', 'heading statuses')} will be left out, because Final Draft has no place for them.`)
+  const linked = choiceLinks(tabs)
+  if (linked) losses.push(linked)
   return losses
 }
 
@@ -90,6 +99,8 @@ export function checkWord(_draft: Draft, tabs: DocumentTab[]): ExportLoss[] {
   if (details.synopses || details.statuses) losses.push({ id: 'synopses', text: `${nameList([
     ...(details.synopses ? [plural(details.synopses, 'synopsis', 'synopses')] : []), ...(details.statuses ? [plural(details.statuses, 'heading status', 'heading statuses')] : []),
   ])} will be left out.` })
+  const linked = choiceLinks(tabs)
+  if (linked) losses.push(linked)
   return losses
 }
 
@@ -105,5 +116,7 @@ export function checkPlainText(draft: Draft, tabs: DocumentTab[]): ExportLoss[] 
   if (details.synopses || details.statuses) losses.push({ id: 'synopses', text: `${nameList([
     ...(details.synopses ? [plural(details.synopses, 'synopsis', 'synopses')] : []), ...(details.statuses ? [plural(details.statuses, 'heading status', 'heading statuses')] : []),
   ])} will be left out.` })
+  const linked = choiceLinks(tabs)
+  if (linked) losses.push(linked)
   return losses
 }

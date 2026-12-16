@@ -26,7 +26,7 @@ A new script starts from a formatted draft for its type:
 | Stage play | Acts, scenes and stage directions |
 | Podcast | Segments, speakers and production cues |
 | Video | Shots, voiceover and on-screen copy |
-| Game narrative | Interactive dialogue and player choices |
+| Game narrative | Interactive dialogue, and player choices that lead to scenes |
 | Freeform | Action, same-line dialogue, headings and notes mixed on one page |
 
 ## Pages and layout
@@ -70,6 +70,7 @@ Freeform scripts skip the element rules, apart from Tab.
 - **Side by side.** Open two tabs at once with the split button, **View → Two tabs side by side**, or **Open side by side** in a tab's options. Both sides can be edited, and the toolbar, menus and panels follow the side you're writing in. Drag the border to resize. On small screens the two sides stack.
 - **Outline.** Jump between scenes from the outline, and drag a scene to move it with everything in it. Dragging an act moves all its scenes, and an act always lands between acts. With an outline item focused, **Alt+Up** and **Alt+Down** move it one place. Undo reverses a move.
 - **Synopsis and status.** Give any heading a short synopsis and a status (Outlined, Drafted, Needs work or Done) with the note button beside it in the outline, or **Format → Synopsis and status…**. Both show in the outline and are never printed. Final Draft keeps scene synopses as scene summaries, both ways.
+- **Branching (game narrative).** A choice can lead to any scene in its tab: use **Format → Choice leads to…**, or type `->` at the end of the choice and pick a scene. The scene's name shows after the choice, and clicking it, or **Format → Go to linked scene**, jumps there. Renaming, moving, or cutting and pasting the scene keeps the link, and a pasted copy doesn't take it. A scene reads on into the next one unless every choice in it leads somewhere else, and the outline marks scenes that nothing leads to and choices whose scene was deleted. Print shows the link after the choice, and plain text, Word and Final Draft write it as text.
 
 ## Import and export
 

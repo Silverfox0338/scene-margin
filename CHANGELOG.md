@@ -4,6 +4,7 @@ All notable changes to Scene Margin are listed here. Versions follow [semantic v
 
 ## Unreleased
 
+- **Branching game scripts.** In a game narrative, **Format → Choice leads to…** points a choice to a scene in the same tab, and typing `->` at the end of a choice offers the scenes. The scene's name shows after the choice and jumps there when clicked. Links survive renaming, moving, and cutting and pasting a scene. The outline marks scenes nothing leads to and choices whose scene is gone. Plain text, Word and Final Draft exports write the scene's name after the choice, and the export check says so first.
 - **A format per tab.** Right-click a tab and choose **Format…** to write that tab alone in another format. Its elements convert to their nearest match, and it's laid out, printed and exported in that format.
 - **Tab menu fix.** A tab's options menu is no longer cut off by the narrow tabs panel, and right-clicking a tab opens it.
 - **Custom dictionary.** Spell check no longer marks character names, and **Spelling and grammar** has a list of other words to accept, saved with each script. In the desktop app, **Add to dictionary** in the right-click menu adds to that list.

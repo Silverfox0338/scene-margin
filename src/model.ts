@@ -31,9 +31,12 @@ export type EmbeddedImage = { src: string; alt: string }
 /**
  * sceneNumber is a number the writer fixed, such as 12A. Scene headings without one are numbered automatically.
  * synopsis and status belong to outline headings: a short summary of what happens, and how far along the part is.
+ * sceneId names a scene heading that a choice leads to, and target is the sceneId a choice leads to. Both belong
+ * to blocks in the tab's own list, never inside a table or dual dialogue.
  */
 export type Block = ParagraphFormatting & { kind: Kind; text: string; spans?: TextSpan[]; checked?: boolean; sceneNumber?: string;
-  synopsis?: string; status?: SceneStatus; image?: EmbeddedImage; table?: ScriptTable; dual?: DualDialogue }
+  synopsis?: string; status?: SceneStatus; image?: EmbeddedImage; table?: ScriptTable; dual?: DualDialogue;
+  sceneId?: string; target?: string }
 export type SceneStatus = 'outlined' | 'drafted' | 'revise' | 'done'
 /** Two speeches spoken at the same time, printed side by side: the left one first. */
 export type DualDialogue = [Block[], Block[]]
@@ -140,8 +143,9 @@ export function convertBlocks(blocks: Block[], kinds: Kind[]): Block[] {
     if (block.table) return [{ ...block, table: { ...block.table, rows: block.table.rows.map(row => row.map(cell => ({ ...cell, blocks: convertBlocks(cell.blocks, kinds) }))) } }]
     const kind = convertKind(block.kind, kinds)
     if (kind === block.kind) return [block]
-    const { sceneNumber, synopsis, status, ...rest } = block
+    const { sceneNumber, synopsis, status, sceneId, target, ...rest } = block
     return [{ ...rest, kind, ...(kind === 'scene' && sceneNumber ? { sceneNumber } : {}),
+      ...(kind === 'scene' && sceneId ? { sceneId } : {}), ...(kind === 'choice' && target ? { target } : {}),
       ...(outlineKinds.includes(kind) ? { ...(synopsis ? { synopsis } : {}), ...(status ? { status } : {}) } : {}) }]
   })
 }
@@ -225,6 +229,9 @@ export function isCommentId(value: unknown): value is string {
   return typeof value === 'string' && /^id-[a-f0-9]{24}$/.test(value)
 }
 
+/** Scene IDs and choice targets have the same form as other IDs from newId. */
+export const isSceneId = isCommentId
+
 export const imageFileLimit = 2_000_000
 export const projectImageLimit = 13_000_000
 export function safeImageSource(value: unknown): value is string {
@@ -301,8 +308,9 @@ function parseTable(value: unknown, kinds: Kind[]): ScriptTable {
 }
 
 export function parseBlocks(value: unknown, kinds: Kind[], max = 20_000, embeds = true): Block[] {
+  const sceneIds = new Set<string>()
   return list(value, max, 'script blocks').map(entry => {
-    const { kind, text, spans, alignment, indent, paragraphStyle, lineHeight, spaceAfter, checked, sceneNumber, synopsis, status, image, table, dual } = object(entry)
+    const { kind, text, spans, alignment, indent, paragraphStyle, lineHeight, spaceAfter, checked, sceneNumber, synopsis, status, image, table, dual, sceneId, target } = object(entry)
     if (!isKind(kind) || (!kinds.includes(kind) && !isListKind(kind) && !(embeds && embedKinds.includes(kind)))) throw new Error('A script block has an unsupported type.')
     const content = string(text, 250_000, 'block text', true)
     if (kind === 'image') return { kind, text: '', image: parseImage(image) }
@@ -315,13 +323,22 @@ export function parseBlocks(value: unknown, kinds: Kind[], max = 20_000, embeds 
     if (sceneNumber !== undefined && (kind !== 'scene' || !cleanSceneNumber(sceneNumber))) throw new Error('A scene number can be up to 8 letters, digits, dots or hyphens, on a scene heading.')
     if ((synopsis !== undefined || status !== undefined) && !outlineKinds.includes(kind)) throw new Error('Only headings can have a synopsis or status.')
     if (status !== undefined && !isSceneStatus(status)) throw new Error('A heading has an unsupported status.')
+    // Links between scenes live only in the tab's own list of blocks, which is the one that allows embeds.
+    if ((sceneId !== undefined || target !== undefined) && !embeds) throw new Error('Only scenes and choices outside tables and dual dialogue can be linked.')
+    if (sceneId !== undefined && (kind !== 'scene' || !isSceneId(sceneId))) throw new Error('A scene ID can only be on a scene heading.')
+    if (target !== undefined && (kind !== 'choice' || !isSceneId(target))) throw new Error('Only a choice can lead to a scene.')
+    if (isSceneId(sceneId)) {
+      if (sceneIds.has(sceneId)) throw new Error('A scene ID is duplicated.')
+      sceneIds.add(sceneId)
+    }
     const summary = synopsis === undefined ? '' : string(synopsis, synopsisLimit, 'synopsis', true).trim()
     return { kind, text: content, ...(spans === undefined ? {} : { spans: parseSpans(spans, content.length) }),
       ...(alignment ? { alignment } : {}), ...(within(indent, 0, 160) && indent ? { indent } : {}),
       ...(isParagraphStyle(paragraphStyle) ? { paragraphStyle } : {}), ...(within(lineHeight, 1, 3) ? { lineHeight } : {}),
       ...(within(spaceAfter, 0, 48) ? { spaceAfter } : {}), ...(kind === 'checklist' && checked ? { checked: true } : {}),
       ...(sceneNumber !== undefined ? { sceneNumber: cleanSceneNumber(sceneNumber) } : {}),
-      ...(summary ? { synopsis: summary } : {}), ...(isSceneStatus(status) ? { status } : {}) }
+      ...(summary ? { synopsis: summary } : {}), ...(isSceneStatus(status) ? { status } : {}),
+      ...(isSceneId(sceneId) ? { sceneId } : {}), ...(isSceneId(target) ? { target } : {}) }
   })
 }
 
