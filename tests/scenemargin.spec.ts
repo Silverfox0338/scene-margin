@@ -536,5 +536,5 @@ test('shows the copyright, credit and license files in About', async ({ page, re
   await page.goto('/#/edit/first-script')
   await menus(page).getByRole('button', { name: 'File', exact: true }).click()
   await page.getByRole('button', { name: 'About Scene Margin' }).click()
-  await expect(page.getByRole('dialog', { name: 'About Scene Margin' })).toContainText('Scene Margin 1.0.0')
+  await expect(page.getByRole('dialog', { name: 'About Scene Margin' })).toContainText('Scene Margin 1.1.0')
 })

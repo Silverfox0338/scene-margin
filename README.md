@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 1.0.0" src="https://img.shields.io/badge/version-1.0.0-1f6b52">
+  <img alt="Version 1.1.0" src="https://img.shields.io/badge/version-1.1.0-1f6b52">
   <img alt="Windows-focused" src="https://img.shields.io/badge/platform-Windows--focused-1f6b52">
   <img alt="Node 24 or later" src="https://img.shields.io/badge/node-%E2%89%A524-1f6b52">
   <img alt="License: source-available" src="https://img.shields.io/badge/license-source--available-8fd3b4">
@@ -55,13 +55,13 @@ In Windows PowerShell, run `$env:SCENEMARGIN_SITE = 'dist'; npm start` for the l
 
 Open the site straight away and choose a passphrase. Whoever visits first sets it, so don't leave a new server reachable by others before you do. If you forget it, run `node server/server.mjs reset-passphrase` and choose a new one. Scripts aren't touched.
 
-**Or skip the build:** download `scene-margin-1.0.0.zip` from [Releases](https://github.com/Silverfox0338/scene-margin/releases), unzip it, and run `node server.mjs` in that folder. Scripts are stored in its `data` folder.
+**Or skip the build:** download `scene-margin-1.1.0.zip` from [Releases](https://github.com/Silverfox0338/scene-margin/releases), unzip it, and run `node server.mjs` in that folder. Scripts are stored in its `data` folder.
 
 For development, `npm run dev` starts Vite without script storage, so drafts stay in that browser.
 
 ## Desktop app
 
-The desktop app runs Scene Margin in its own window, with no browser and no setup. It isn't released yet. To try it from the source, run:
+The desktop app runs Scene Margin in its own window, with no browser and no setup. Download the Windows installer, `scene-margin-1.1.0-win-x64.exe`, from [Releases](https://github.com/Silverfox0338/scene-margin/releases). To run it from the source instead:
 
 ```sh
 npm ci
