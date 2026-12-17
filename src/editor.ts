@@ -11,15 +11,20 @@ import Underline from '@tiptap/extension-underline'
 import { UndoRedo } from '@tiptap/extensions'
 import { closeHistory } from '@tiptap/pm/history'
 import { Fragment, Slice, type Node as PMNode, type Schema } from '@tiptap/pm/model'
-import { AllSelection, EditorState, NodeSelection, Plugin, TextSelection, type Selection } from '@tiptap/pm/state'
+import { AllSelection, EditorState, NodeSelection, Plugin, PluginKey, TextSelection, type Selection, type Transaction } from '@tiptap/pm/state'
+import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { CellSelection, isInTable } from '@tiptap/pm/tables'
 import { useEditor, type Editor, type JSONContent, type UseEditorOptions } from '@tiptap/react'
-import { isRevisionId, isSceneStatus, synopsisLimit, type PageLock, type Revisions, type SceneStatus } from './model'
+import { isRevisionId, isSceneId, isSceneStatus, synopsisLimit, type PageLock, type Revisions, type SceneStatus } from './model'
 import { markingSet, Production, productionMeta, Revised } from './revisions'
 import { cleanSceneNumber } from './sceneNumbers'
+import { docScenes, linkChoice, missingScene, sceneTitle, sceneTitles } from './branches'
 import { isAlignment, isCommentId, isFontFamily, isListKind, isParagraphStyle, normalizeColor, outlineKinds, plainKind, safeImageSource, safeLink, speechKinds, textFormats, within, type Alignment, type Block, type DocumentTab, type Kind, type Format, type ParagraphFormatting, type TableCell as CellContent, type Template, type TextSpan } from './model'
 import { Suggestions, type ExtraWords, type KnownLine } from './autocomplete'
 import { KnownWords, refreshKnownWords } from './dictionary'
+import { LogicMarks, refreshLogicMarks } from './logicMarks'
+import { possibleValues } from './paths'
+import type { GameVariable } from './variables'
 import { PageLayout } from './pageLayout'
 import { clearMarks, PluginMarks } from './pluginMarks'
 import { clearSearchState, SearchHighlights } from './search'
@@ -145,6 +150,25 @@ const ScriptBlock = Node.create<{ kinds: Kind[]; format: Format }>({
       // A heading's synopsis and status stay with it when it moves, but aren't copied with its text either.
       synopsis: { default: null, rendered: false, parseHTML: () => null },
       status: { default: null, rendered: false, parseHTML: () => null },
+      // Links between scenes are copied with the text, so cutting a scene and pasting it elsewhere keeps its links.
+      // A pasted copy of a scene that is still there loses the ID again (see keepLinks).
+      sceneId: {
+        default: null,
+        parseHTML: element => isSceneId(element.getAttribute('data-scene-id')) ? element.getAttribute('data-scene-id') : null,
+        renderHTML: ({ kind, sceneId }) => kind === 'scene' && isSceneId(sceneId) ? { 'data-scene-id': sceneId } : {},
+      },
+      target: {
+        default: null,
+        parseHTML: element => isSceneId(element.getAttribute('data-target')) ? element.getAttribute('data-target') : null,
+        renderHTML: ({ kind, target }) => kind === 'choice' && isSceneId(target) ? { 'data-target': target } : {},
+      },
+      // The title of the scene a choice leads to, kept up to date by keepLinks. Pages and print show it after the choice.
+      targetLabel: {
+        default: null,
+        parseHTML: () => null,
+        renderHTML: ({ kind, target, targetLabel }) => kind !== 'choice' || !isSceneId(target) ? {}
+          : typeof targetLabel === 'string' ? { 'data-target-label': targetLabel } : { 'data-target-label': missingScene, 'data-target-missing': '' },
+      },
     }
   },
   parseHTML() {
@@ -166,7 +190,8 @@ const ScriptBlock = Node.create<{ kinds: Kind[]; format: Format }>({
   },
   addProseMirrorPlugins() {
     const { kinds } = this.options
-    return [new Plugin({
+    const editor = this.editor
+    return [keepLinks(), choiceTargets(index => goToTarget(editor, index)), new Plugin({
       // Clearing the whole script starts it again from the format's first element.
       appendTransaction(transactions, old, state) {
         const only = state.doc.firstChild
@@ -219,7 +244,7 @@ const ScriptBlock = Node.create<{ kinds: Kind[]; format: Format }>({
         return (closing ? chain.setTextSelection($from.end()) : chain).splitBlock().command(({ tr }) => {
           const current = tr.selection.$from
           tr.setNodeMarkup(current.before(), undefined, { kind: next,
-            ...(kind === next ? { ...$from.parent.attrs, checked: false, sceneNumber: null, synopsis: null, status: null, revision: null, pageLock: null, pageLockAt: null } : {}) })
+            ...(kind === next ? { ...$from.parent.attrs, checked: false, sceneNumber: null, synopsis: null, status: null, revision: null, pageLock: null, pageLockAt: null, sceneId: null, target: null, targetLabel: null } : {}) })
           return true
         }).run()
       },
@@ -273,7 +298,11 @@ function blockJSON(block: Block): JSONContent {
 }
 
 function scriptJSON(blocks: Block[]): JSONContent {
-  return { type: 'doc', content: blocks.map(blockJSON) }
+  const titles = sceneTitles(blocks)
+  return { type: 'doc', content: blocks.map(block => {
+    const json = blockJSON(block)
+    return block.kind === 'choice' && block.target ? { ...json, attrs: { ...json.attrs, targetLabel: titles.get(block.target) ?? null } } : json
+  }) }
 }
 
 export const blockNodes = (schema: Schema, blocks: Block[]) => blocks.map(block => schema.nodeFromJSON(blockJSON(block)))
@@ -310,6 +339,8 @@ function readTable(table: PMNode): Block {
 }
 
 function readBlocks(parent: PMNode): Block[] {
+  // Only the script's own list of blocks can hold links between scenes.
+  const top = parent.type.name === 'doc'
   const blocks: Block[] = []
   parent.forEach(node => {
     if (node.type.name === 'scriptImage') {
@@ -324,12 +355,13 @@ function readBlocks(parent: PMNode): Block[] {
       const span = formatSpan(child.marks, offset, offset + child.nodeSize)
       if (span) spans.push(span)
     })
-    const { kind, checked, sceneNumber, synopsis, status } = node.attrs
+    const { kind, checked, sceneNumber, synopsis, status, sceneId, target } = node.attrs
     const formatting = Object.fromEntries(paragraphKeys.filter(key => node.attrs[key] != null).map(key => [key, node.attrs[key]]))
     const heading = outlineKinds.includes(kind)
     blocks.push({ kind, text: blockText(node), ...formatting, ...(spans.length ? { spans } : {}), ...(checked ? { checked: true } : {}),
       ...(kind === 'scene' && sceneNumber ? { sceneNumber } : {}),
       ...(heading && typeof synopsis === 'string' && synopsis ? { synopsis } : {}), ...(heading && isSceneStatus(status) ? { status } : {}),
+      ...(top && kind === 'scene' && isSceneId(sceneId) ? { sceneId } : {}), ...(top && kind === 'choice' && isSceneId(target) ? { target } : {}),
       ...readProduction(node) })
   })
   return blocks
@@ -350,11 +382,13 @@ function formatSpan(marks: PMNode['marks'], from: number, to: number): TextSpan 
     ...(commentIds.length ? { commentIds } : {}), ...(isRevisionId(revision) ? { revision } : {}) }
 }
 
-export function useScriptEditor(template: Template, tab: DocumentTab, tabs: DocumentTab[], onChange: (tabId: string, blocks: Block[]) => void, active: boolean, words: ExtraWords, dictionary: string[] = [], revisions?: Revisions) {
+export function useScriptEditor(template: Template, tab: DocumentTab, tabs: DocumentTab[], onChange: (tabId: string, blocks: Block[]) => void, active: boolean, words: ExtraWords, dictionary: string[] = [], revisions?: Revisions, variables: GameVariable[] = []) {
   const accepted = useRef(dictionary)
   accepted.current = dictionary
   const production = useRef(revisions)
   production.current = revisions
+  const known = useRef(variables)
+  known.current = variables
   const { kinds, format } = template
   const tabList = useRef(tabs)
   tabList.current = tabs
@@ -367,7 +401,8 @@ export function useScriptEditor(template: Template, tab: DocumentTab, tabs: Docu
     extensions: [ScriptDocument, ScriptBlock.configure({ kinds, format }), ScriptImage, ScriptTable, TableRow, TableCell, ScriptDual, DualSide, Text, HardBreak, Bold, Italic, Underline, Strike, Highlight.configure({ multicolor: true }), TextInk, ScriptLink, CommentAnchor, UndoRedo, SearchHighlights, PluginMarks, PageLayout,
       TypingFlow.configure({ kinds, format }), KnownWords.configure({ words: () => accepted.current }), Revised,
       Production.configure({ marking: () => markingSet(production.current)?.id, scenesLocked: () => !!tabList.current.find(item => item.id === displayed.current)?.locked?.scenes }),
-      Suggestions.configure({ format, words: () => wordLists.current, others: (): KnownLine[] => tabList.current.filter(item => item.id !== displayed.current).flatMap(item => item.blocks) })],
+      LogicMarks.configure({ variables: () => known.current, others: () => tabList.current.filter(item => item.id !== displayed.current).flatMap(item => item.blocks) }),
+      Suggestions.configure({ format, words: () => wordLists.current, variables: () => known.current.map(item => item.name), others: (): KnownLine[] => tabList.current.filter(item => item.id !== displayed.current).flatMap(item => item.blocks) })],
     enableInputRules: false,
     enablePasteRules: false,
     content: scriptJSON(tab.blocks),
@@ -432,6 +467,12 @@ export function useScriptEditor(template: Template, tab: DocumentTab, tabs: Docu
   useLayoutEffect(() => {
     try { if (editor && !editor.isDestroyed) refreshKnownWords(editor.view) } catch { /* Not on the page yet, and it reads the dictionary when it is. */ }
   }, [editor, dictionaryKey])
+  // Changes in other tabs can settle conditions in this one, so what they do to the variables counts too.
+  const othersKey = variables.length ? JSON.stringify([...possibleValues(tabs.filter(item => item.id !== tab.id).flatMap(item => item.blocks), variables)].map(([name, value]) => [name, { ...value, points: [...value.points] }])) : ''
+  const variablesKey = JSON.stringify(variables) + othersKey
+  useLayoutEffect(() => {
+    try { if (editor && !editor.isDestroyed) refreshLogicMarks(editor.view) } catch { /* Not on the page yet, and it reads the variables when it is. */ }
+  }, [editor, variablesKey])
   useLayoutEffect(() => {
     if (!editor || displayed.current === tab.id) return
     const writer = editor.view.dom.closest('.writer')
@@ -614,4 +655,115 @@ export function hasFixedScenes(doc: PMNode) {
   let found = false
   doc.forEach(node => { found ||= node.attrs.kind === 'scene' && !!node.attrs.sceneNumber })
   return found
+}
+
+/**
+ * Keeps links between scenes sound after every change. A scene ID that turns up twice, as when a scene is copied
+ * and pasted, stays with the scene that had it and leaves the copy. Each choice's label follows its scene's text.
+ */
+function keepLinks() {
+  return new Plugin({
+    appendTransaction(transactions, old, state) {
+      if (!transactions.some(item => item.docChanged)) return
+      const tr = state.tr
+      const scenes = docScenes(state.doc)
+      const seen = new Map<string, number[]>()
+      for (const scene of scenes) if (scene.id) seen.set(scene.id, [...seen.get(scene.id) ?? [], scene.pos])
+      const before = new Map(docScenes(old.doc).flatMap(scene => scene.id ? [[scene.id, scene.pos] as const] : []))
+      const cleared = new Set<number>()
+      for (const [id, places] of seen) {
+        if (places.length < 2) continue
+        const known = before.get(id)
+        const mapped = known === undefined ? undefined : transactions.reduce((position, item) => item.mapping.map(position), known)
+        const keep = places.includes(mapped ?? -1) ? mapped : places[0]
+        for (const pos of places) if (pos !== keep) { tr.setNodeAttribute(pos, 'sceneId', null); cleared.add(pos) }
+      }
+      const titles = new Map(scenes.flatMap(scene => scene.id && !cleared.has(scene.pos) ? [[scene.id, sceneTitle(scene.text)] as const] : []))
+      state.doc.forEach((node, pos) => {
+        if (node.type.name !== 'scriptBlock') return
+        const label = node.attrs.kind === 'choice' && isSceneId(node.attrs.target) ? titles.get(node.attrs.target) ?? null : null
+        // Attribute steps only, so revision mode doesn't mark a choice when the scene it leads to is renamed.
+        if (label !== node.attrs.targetLabel) tr.setNodeAttribute(pos, 'targetLabel', label)
+      })
+      return tr.docChanged ? tr.setMeta('addToHistory', false) : undefined
+    },
+  })
+}
+
+const targetsKey = new PluginKey<DecorationSet>('choiceTargets')
+
+/**
+ * In the editor, the scene a choice leads to is a button after the choice that jumps there. Pages and print draw
+ * the same words from the block's data-target-label, which the editor hides.
+ */
+function choiceTargets(jump: (index: number) => void) {
+  const build = (doc: PMNode) => {
+    const found: Decoration[] = []
+    doc.forEach((node, pos, index) => {
+      if (node.type.name !== 'scriptBlock' || node.attrs.kind !== 'choice' || !isSceneId(node.attrs.target)) return
+      const label: string | null = node.attrs.targetLabel
+      found.push(Decoration.widget(pos + node.nodeSize - 1, () => {
+        const button = document.createElement('span')
+        button.className = 'choice-target'
+        button.contentEditable = 'false'
+        button.dataset.choiceTarget = String(index)
+        button.setAttribute('role', 'button')
+        if (label === null) {
+          button.dataset.missing = ''
+          button.textContent = missingScene
+          button.title = 'The scene this choice led to is gone. Use Format, Choice leads to, to pick another.'
+        } else {
+          button.textContent = label
+          button.title = `Go to ${label}`
+          button.setAttribute('aria-label', `Go to ${label}`)
+        }
+        return button
+      }, { side: 1, marks: [], ignoreSelection: true, key: `target:${index}:${label ?? ''}` }))
+    })
+    return DecorationSet.create(doc, found)
+  }
+  return new Plugin<DecorationSet>({
+    key: targetsKey,
+    state: { init: (_, state) => build(state.doc), apply: (tr, previous) => tr.docChanged ? build(tr.doc) : previous },
+    props: {
+      decorations: state => targetsKey.getState(state),
+      handleDOMEvents: {
+        mousedown(_, event) {
+          const button = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-choice-target]') : null
+          if (!button) return false
+          event.preventDefault()
+          if (!('missing' in button.dataset)) jump(Number(button.dataset.choiceTarget))
+          return true
+        },
+      },
+    },
+  })
+}
+
+/** The scene the choice at this block leads to: its block index, or null if the choice leads nowhere or the scene is gone. */
+export function choiceTarget(doc: PMNode, index: number) {
+  if (index < 0 || index >= doc.childCount) return null
+  const target = doc.child(index).attrs.target
+  if (doc.child(index).attrs.kind !== 'choice' || !isSceneId(target)) return null
+  return docScenes(doc).find(scene => scene.id === target)?.index ?? null
+}
+
+/** Moves the cursor to the scene the choice at this block leads to. */
+export function goToTarget(editor: Editor, index: number) {
+  const found = choiceTarget(editor.state.doc, index)
+  if (found !== null) jumpTo(editor, found)
+  return found !== null
+}
+
+/** Points the choice at this block to the scene heading at another, or to nothing, in one step that Undo reverses. */
+export function setChoiceTarget(editor: Editor, index: number, scene: number | null) {
+  const { doc } = editor.state
+  if (index < 0 || index >= doc.childCount || (scene !== null && (scene < 0 || scene >= doc.childCount))) return false
+  const start = (block: number) => { let position = 0; for (let i = 0; i < block; i++) position += doc.child(i).nodeSize; return position }
+  const changed = editor.chain().focus(undefined, { scrollIntoView: false }).command(({ tr }: { tr: Transaction }) => {
+    closeHistory(tr)
+    return linkChoice(tr, start(index), scene === null ? null : start(scene))
+  }).run()
+  if (changed) editor.view.dispatch(closeHistory(editor.state.tr))
+  return changed
 }

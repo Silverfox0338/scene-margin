@@ -30,7 +30,7 @@ export function ScriptPane({ draft, tab, slot, active, beside, options, paged, r
   const format = template.format
   const scenesLocked = !!tab.locked?.scenes, lockedPages = tab.locked?.pages
   options = useMemo(() => tabLayout(draft, { ...tab, format, locked: { scenes: scenesLocked, pages: lockedPages } }, options), [options, format, scenesLocked, lockedPages])
-  const editor = useScriptEditor(template, tab, draft.tabs, onEdit, active, words, draft.dictionary, draft.revisions)
+  const editor = useScriptEditor(template, tab, draft.tabs, onEdit, active, words, draft.dictionary, draft.revisions, draft.variables)
   const position = useEditorState({ editor, selector: ({ editor }) => editor?.state.selection.from }) ?? 0
   const pages = usePages(editor, tab.id, options, paged)
   const { starts } = pages

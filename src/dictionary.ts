@@ -58,7 +58,7 @@ function build(doc: PMNode, accepted: Set<string>) {
 }
 
 /** Where a transaction changed the document, in the new document's positions. */
-function changedRanges(transaction: Transaction) {
+export function changedRanges(transaction: Transaction) {
   const ranges: [number, number][] = []
   transaction.mapping.maps.forEach((map, index) => {
     const later = transaction.mapping.slice(index + 1)

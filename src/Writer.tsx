@@ -3,12 +3,18 @@ import { cleanWord, dictionaryLimit } from './dictionary'
 import { flushSync } from 'react-dom'
 import { useEditorState } from '@tiptap/react'
 import type { Node as PMNode } from '@tiptap/pm/model'
-import { History, Info, Lock, PenLine, AlignCenter, AlignJustify, AlignLeft, AlignRight, ArrowDownToLine, ArrowDownRight, AudioLines, Bold, Braces, Captions, Check, ChevronDown, CircleAlert, Clapperboard, FileDown, Columns2, Command as CommandIcon, FilePenLine, FileText, Film, FolderOpen, Hash, Highlighter, ImagePlus, Italic, Keyboard, ListChecks, Maximize, MessageSquare, Minimize, FileType, NotebookPen, PanelLeft, PanelRight, Plus, Printer, Puzzle, Redo2, Ruler, Search, Strikethrough, Table, Underline, Undo2, UserRound, X } from 'lucide-react'
+import { History, Info, Lock, PenLine, AlignCenter, AlignJustify, AlignLeft, AlignRight, ArrowDownToLine, ArrowDownRight, AudioLines, Bold, Braces, Captions, Check, ChevronDown, CircleAlert, Clapperboard, FileDown, Columns2, Command as CommandIcon, FilePenLine, FileText, Film, FolderOpen, Hash, Highlighter, ImagePlus, Italic, Keyboard, ListChecks, Maximize, MessageSquare, Minimize, FileType, NotebookPen, PanelLeft, PanelRight, Plus, Printer, Puzzle, Redo2, Ruler, Search, Strikethrough, Table, Underline, Undo2, UserRound, Variable, Waypoints, X, Play } from 'lucide-react'
 import type { ExtraWords } from './autocomplete'
 import { Dialog, FormatIcon } from './dialogs'
 import { checkFinalDraft, checkPlainText, checkWord, type ExportLoss } from './exportCheck'
 import { exportWord } from './exportWord'
-import { editorBlocks, hasFixedScenes, insertBlocks, jumpTo, moveBlocks, setHeadingDetails, setAlignment, setKind, setSceneNumbers } from './editor'
+import { choiceTarget, editorBlocks, goToTarget, hasFixedScenes, insertBlocks, jumpTo, moveBlocks, setChoiceTarget, setHeadingDetails, setAlignment, setKind, setSceneNumbers } from './editor'
+import { ChoiceLinkDialog, type SceneOption } from './ChoiceLink'
+import { sceneTitle, writeLinks } from './branches'
+import { VariablesDialog } from './VariablesDialog'
+import { PlaytestPanel } from './PlaytestPanel'
+import { variableUses } from './variables'
+import { storyProblems } from './paths'
 import { sectionEnd } from './sceneMove'
 import { HeadingDetails } from './HeadingDetails'
 import { SceneNumberDialog } from './SceneNumberDialog'
@@ -71,8 +77,8 @@ const alignmentControls = {
 }
 
 type Nav = { onNew: () => void; onProjects: () => void; onPlugins: () => void; onSignIn: () => void }
-type PanelView = 'elements' | 'page' | 'revisions' | 'comments' | 'history' | 'plugins'
-const panelViews: Record<PanelView, string> = { elements: 'Elements', page: 'Page', revisions: 'Revisions', comments: 'Comments', history: 'History', plugins: 'Plugins' }
+type PanelView = 'elements' | 'page' | 'revisions' | 'comments' | 'history' | 'plugins' | 'playtest'
+const panelViews: Record<PanelView, string> = { elements: 'Elements', page: 'Page', revisions: 'Revisions', comments: 'Comments', history: 'History', plugins: 'Plugins', playtest: 'Playtest' }
 const isNarrow = () => window.matchMedia('(max-width: 880px)').matches
 
 function DocumentTitle({ name, onRename }: { name: string; onRename: (name: string) => void }) {
@@ -116,6 +122,10 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
     index: editor.state.selection.$from.index(0), position: editor.state.selection.from, kind: editor.state.selection.$from.parent.attrs.kind,
     heading: editor.state.selection.$from.depth === 1 && !!editor.state.selection.$from.parent.textContent.trim(),
     fixedScenes: hasFixedScenes(editor.state.doc), dual: dualState(editor),
+    // A choice in the script's own list can lead to a scene: whether it does, and to which block.
+    choice: editor.state.selection.$from.depth === 1 && editor.state.selection.$from.parent.attrs.kind === 'choice',
+    linked: editor.state.selection.$from.depth === 1 && !!editor.state.selection.$from.parent.attrs.target,
+    target: editor.state.selection.$from.depth === 1 ? choiceTarget(editor.state.doc, editor.state.selection.$from.index(0)) : null,
     undo: editor.can().undo(), redo: editor.can().redo(),
   }) })
   const [focus, setFocus] = useState(false)
@@ -144,9 +154,11 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
   // Zero means fit the page to the window, up to full size.
   const [zoom, setZoom] = useState(0)
   const [writerNotice, setWriterNotice] = useState('')
-  const [pendingExport, setPendingExport] = useState<{ format: string; losses: ExportLoss[]; run: () => void }>()
+  const [pendingExport, setPendingExport] = useState<{ format: string; losses: ExportLoss[]; story: ExportLoss[]; run: () => void }>()
   const [detailsDialog, setDetailsDialog] = useState<{ index: number; heading: string; synopsis: string; status: SceneStatus | null }>()
   const [sceneDialog, setSceneDialog] = useState<{ index: number; heading: string; label: string; fixed: boolean; others: string[] }>()
+  const [variablesOpen, setVariablesOpen] = useState(false)
+  const [linkDialog, setLinkDialog] = useState<{ index: number; choice: string; scenes: SceneOption[]; current: number | null; linked: boolean }>()
   const [searchMode, setSearchMode] = useState<'find' | 'replace'>()
   const [renaming, setRenaming] = useState<{ docs: PMNode[]; initial?: string }>()
   const searchField = useRef<HTMLInputElement>(null)
@@ -155,6 +167,8 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
   const { kinds, format } = template
   /** Scripts with character names and dialogue can put two speeches side by side. */
   const speaks = kinds.includes('character') && kinds.includes('dialogue')
+  /** Scripts with choices can be played. */
+  const plays = kinds.includes('choice')
   /** Scripts with character or speaker cues can rename who speaks. */
   const hasCues = kinds.some(item => cueKinds.includes(item))
   const comments = tab.comments ?? []
@@ -339,28 +353,34 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
     selectTab(next.id)
     if (!isNarrow()) setOutlineOpen(true)
   }
-  /** Exports straight away when nothing is lost; otherwise says what will be, and waits. */
-  function checked(format: string, losses: ExportLoss[], run: () => void) {
-    if (losses.length) setPendingExport({ format, losses, run })
+  /**
+   * Exports straight away when nothing is lost and no path in a game script is broken; otherwise says what will be
+   * lost and which paths don't work, and waits.
+   */
+  function checked(format: string, losses: ExportLoss[], run: () => void, tabs: DocumentTab[] = [tab]) {
+    const story = storyProblems(tabs, draft.tabs.flatMap(item => item.blocks), draft.variables)
+    if (losses.length || story.length) setPendingExport({ format, losses, story, run })
     else run()
   }
+  /** Files with no links name the scene each choice leads to after its text. */
+  const linkText = (tabs: DocumentTab[]) => tabs.map(item => ({ ...item, blocks: writeLinks(item.blocks) }))
   /** A single tab exports in its own format. */
   const exported = (all: boolean): Draft => all ? draft : { ...draft, template }
   function exportText(all = false) {
-    checked('Plain text', checkPlainText(draft, all ? tabsInOrder(draft) : [tab]), () => writeText(all))
+    checked('Plain text', checkPlainText(draft, all ? tabsInOrder(draft) : [tab]), () => writeText(all), all ? tabsInOrder(draft) : [tab])
   }
   function writeText(all: boolean) {
-    const text = (blocks: Block[]) => blocks.map(plainText).join('\n\n')
+    const text = (blocks: Block[]) => writeLinks(blocks).map(plainText).join('\n\n')
     const sections = all ? orderedTabs(draft.tabs).map(({ tab }) => `${tab.name}\n\n${text(tab.blocks)}`) : [text(tab.blocks)]
     download(`${fileName(draft)}.txt`, `${draft.name}\n\n${sections.join('\n\n\n')}\n`, 'text/plain;charset=utf-8')
   }
   function exportScript(all = false) {
     const tabs = all ? tabsInOrder(draft) : [tab]
-    checked('Final Draft', checkFinalDraft(exported(all), tabs), () => download(`${fileName(draft)}.fdx`, exportFinalDraft(exported(all), tabs), 'application/xml;charset=utf-8'))
+    checked('Final Draft', checkFinalDraft(exported(all), tabs), () => download(`${fileName(draft)}.fdx`, exportFinalDraft(exported(all), linkText(tabs)), 'application/xml;charset=utf-8'), tabs)
   }
   function exportDocx(all = false) {
     const tabs = all ? tabsInOrder(draft) : [tab]
-    checked('Word', checkWord(exported(all), tabs), () => downloadBytes(`${fileName(draft)}.docx`, exportWord(exported(all), tabs), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'))
+    checked('Word', checkWord(exported(all), tabs), () => downloadBytes(`${fileName(draft)}.docx`, exportWord(exported(all), linkText(tabs)), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'), tabs)
   }
   function printDocument(all = false, revised?: string) {
     flushSync(() => { setPrinting(all ? 'all' : 'tab'); setPrintRevised(revised) })
@@ -444,6 +464,14 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
     labels.delete(index)
     setSceneDialog({ index, heading: blocks[index].text, label, fixed: !!blocks[index].sceneNumber, others: [...labels.values()] })
   }
+  function openChoiceLink() {
+    if (!editor || editor.state.selection.$from.depth !== 1) return
+    const index = editor.state.selection.$from.index(0)
+    const blocks = editorBlocks(editor)
+    if (blocks[index]?.kind !== 'choice') return
+    const scenes = blocks.flatMap((block, at) => block.kind === 'scene' ? [{ index: at, title: sceneTitle(block.text), id: block.sceneId ?? null }] : [])
+    setLinkDialog({ index, choice: blocks[index].text, scenes, current: choiceTarget(editor.state.doc, index), linked: !!blocks[index].target })
+  }
   function keepSceneNumbers() {
     if (editor) setSceneNumbers(editor, sceneLabels(editorBlocks(editor)))
   }
@@ -506,6 +534,11 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
             { label: 'Clear formatting', run: () => { if (editor) clearFormatting(editor) } },
             ...(speaks ? [{ label: editorState?.dual === 'split' ? 'Undo dual dialogue' : 'Dual dialogue', icon: <Columns2 size={16} />, separated: true,
               disabled: !editorState?.dual, run: () => { if (editor) toggleDual(editor) } }] : []),
+            ...(kinds.includes('choice') ? [
+              { label: 'Choice leads to…', icon: <Waypoints size={16} />, separated: true, disabled: !editorState?.choice, run: openChoiceLink },
+              { label: 'Go to linked scene', disabled: editorState?.target == null, run: () => { if (editor && editorState) goToTarget(editor, editorState.index) } },
+              { label: 'Variables…', icon: <Variable size={16} />, run: () => setVariablesOpen(true) },
+            ] : []),
             { label: 'Synopsis and status…', icon: <NotebookPen size={16} />, separated: true,
               disabled: !editorState?.heading || !outlineKinds.includes(editorState.kind), run: () => { if (editorState) openDetails(editorState.index) } },
             ...(isScreenplay(format) ? [
@@ -519,6 +552,7 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
             { label: outlineOpen ? 'Hide tabs and outline' : 'Show tabs and outline', icon: <PanelLeft size={16} />, run: toggleOutline },
             { label: panelOpen ? 'Hide writing tools' : 'Show writing tools', icon: <PanelRight size={16} />, run: () => togglePanel() },
             { label: 'Comments', icon: <MessageSquare size={16} />, run: () => togglePanel('comments') },
+            ...(plays ? [{ label: 'Playtest', icon: <Play size={16} />, run: () => openPanel('playtest') }] : []),
             { label: 'Two tabs side by side', icon: <Columns2 size={16} />, checked: !!other, run: toggleSplit },
             { label: 'Focus mode', icon: <Maximize size={16} />, run: toggleFocus },
             { label: 'Pages', checked: paged, separated: true, run: () => setAppearance({ view: 'pages' }) },
@@ -597,7 +631,7 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
       </Fragment>)}
     </main>
     {panelOpen && <aside className="tools-panel" aria-label={view === 'comments' ? 'Comments' : 'Writing tools'}>
-      <div className="panel-tabs"><div className="panel-tab-list" ref={tabList}>{(Object.keys(panelViews) as PanelView[]).map(item => <button key={item} className={view === item ? 'selected' : ''} aria-pressed={view === item} onClick={() => setView(item)}>{panelViews[item]}</button>)}</div>
+      <div className="panel-tabs"><div className="panel-tab-list" ref={tabList}>{(Object.keys(panelViews) as PanelView[]).filter(item => item !== 'playtest' || plays).map(item => <button key={item} className={view === item ? 'selected' : ''} aria-pressed={view === item} onClick={() => setView(item)}>{panelViews[item]}</button>)}</div>
         <button className="icon-button drawer-close" aria-label="Close writing tools" onClick={() => setPanelOpen(false)}><X size={17} /></button></div>
       {view === 'elements' ? <div className="tools-body">
         <div className="element-list">{kinds.map((item, index) => {
@@ -618,6 +652,8 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
         }}
         onResolve={id => onComments(tab.id, comments.map(comment => comment.id === id ? { ...comment, resolved: !comment.resolved } : comment))}
         onRemove={id => { if (editor) onComments(tab.id, comments.filter(comment => comment.id !== id), removeCommentAnchor(editor, id)) }} />
+      : view === 'playtest' && plays ? <PlaytestPanel blocks={tab.blocks} variables={draft.variables} cursor={editorState?.index ?? 0} onJump={jump} />
+      : view === 'playtest' ? <p className="panel-note tools-body">Playtest works in game narrative tabs.</p>
       : <PluginToolsPanel tools={tools} kinds={kinds} onManage={() => show(nav.onPlugins)} onJump={jump} onSnippet={snippet => { if (editor) { insertBlocks(editor, snippet.blocks); closeOnPhone() } }} />}
     </aside>}
     {about && <AboutDialog onClose={() => setAbout(false)} />}
@@ -638,8 +674,11 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
         </select><ChevronDown size={12} /></label></div>
     </footer>
     <PluginDialogs tools={tools} />
-    {pendingExport && <Dialog title={`Export to ${pendingExport.format}?`} description={`${pendingExport.format} has no place for some of this script:`} onClose={() => setPendingExport(undefined)}>
-      <ul className="export-losses">{pendingExport.losses.map(loss => <li key={loss.id}>{loss.text}</li>)}</ul>
+    {pendingExport && <Dialog title={`Export to ${pendingExport.format}?`} description={pendingExport.losses.length ? `${pendingExport.format} has no place for some of this script:` : 'Some paths through this game script don’t work:'} onClose={() => setPendingExport(undefined)}>
+      {pendingExport.losses.length > 0 && <ul className="export-losses">{pendingExport.losses.map(loss => <li key={loss.id}>{loss.text}</li>)}</ul>}
+      {pendingExport.story.length > 0 && <section className="story-problems" aria-label="Story problems">
+        {pendingExport.losses.length > 0 && <h3>Some paths through this game script don’t work</h3>}
+        <ul className="export-losses">{pendingExport.story.map(problem => <li key={problem.id}>{problem.text}</li>)}</ul></section>}
       <p className="panel-note">The script in Scene Margin stays as it is.</p>
       <div className="dialog-actions"><button className="button quiet" autoFocus onClick={() => setPendingExport(undefined)}>Cancel</button>
         <button className="button primary" onClick={() => { pendingExport.run(); setPendingExport(undefined) }}>Export anyway</button></div>
@@ -648,6 +687,12 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
     {detailsDialog && <HeadingDetails {...detailsDialog} onClose={() => setDetailsDialog(undefined)} onSave={(synopsis, status) => {
       if (editor) setHeadingDetails(editor, detailsDialog.index, synopsis, status)
       setDetailsDialog(undefined)
+    }} />}
+    {variablesOpen && <VariablesDialog variables={draft.variables ?? []} uses={variableUses(draft.tabs.flatMap(item => item.blocks), draft.variables)}
+      onClose={() => setVariablesOpen(false)} onSave={variables => { onProject({ variables: variables.length ? variables : undefined }); setVariablesOpen(false) }} />}
+    {linkDialog && <ChoiceLinkDialog {...linkDialog} onClose={() => setLinkDialog(undefined)} onSave={scene => {
+      if (editor) setChoiceTarget(editor, linkDialog.index, scene)
+      setLinkDialog(undefined)
     }} />}
     {sceneDialog && <SceneNumberDialog {...sceneDialog} onClose={() => setSceneDialog(undefined)} onSave={number => {
       if (editor) setSceneNumbers(editor, new Map([[sceneDialog.index, number]]))

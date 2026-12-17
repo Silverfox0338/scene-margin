@@ -9,6 +9,7 @@ Scene Margin is built for one writer or a small trusted group on a self-hosted s
 - [Shipped in 1.0.0](#shipped-in-100)
 - [Proposed: next up](#proposed-next-up)
 - [Proposed: production revisions](#proposed-production-revisions)
+- [Proposed: interactive narrative](#proposed-interactive-narrative)
 - [Proposed: later](#proposed-later)
 - [If Scene Margin goes multi-user](#if-scene-margin-goes-multi-user)
 
@@ -42,6 +43,22 @@ The first three are built and waiting in `develop` for the next feature release 
 - Revision mode, with revision marks in the margin (built)
 - Colored revision pages (built)
 - Revision information in Final Draft import and export. Still to do: it needs Final Draft files with revisions in them to test against.
+
+## Proposed: interactive narrative
+
+The Game narrative format has Choice and Outcome elements, but a choice doesn't lead anywhere yet. These steps would make game scripts branch. Each builds on the one before it, so they're listed in order.
+
+| Step | What it adds |
+|---|---|
+| **Branching** (in progress) | Each scene becomes a node. A choice names the scene it leads to, with autocomplete and click to jump there. Renaming or moving a scene keeps its links. The sidebar warns about broken links, dead ends and scenes nothing leads to. |
+| **Conditions and variables** (in progress) | Choices that appear only when a condition holds, such as `[if has_key]`, and outcomes that change a variable, such as `gold += 5`. A variables panel lists each variable's type and starting value, and flags any used but never defined. |
+| **Playtest** (in progress) | Play the script from any scene, pick choices and watch the variables change, to find broken logic before it reaches a game engine. |
+| **Path checks** (in progress) | The export check lists scenes no path reaches and choices whose conditions can never be true. |
+| **Narrative export as JSON** | A plain graph of scenes, lines, choices and conditions, for engines and tools of your own. |
+| **Ink and Yarn Spinner export** | Scripts that drop straight into those engines, and Fountain that keeps links as `-> SCENE`. Ren'Py would follow with the visual novel type. |
+| **Line IDs** | A fixed ID on every line, for Yarn `#line:` tags, localization and voice recording scripts. |
+| **Node map** | A map of scenes and the choices between them. Click a scene to open it, and later drag between scenes to link them. |
+| **Path view** | Highlight one route through the script, with its word count and running time. |
 
 ## Proposed: later
 
@@ -104,7 +121,7 @@ Ideas worth exploring. Nothing here is scheduled.
 | Stage play | Cast lists, stage layouts and lighting cues |
 | Podcast | Audio timestamps and recording notes |
 | Video | Two-column audio and visual scripts, and a teleprompter mode |
-| Game narrative | Branching dialogue, conditions, variables and a node editor |
+| Game narrative | See [interactive narrative](#proposed-interactive-narrative) |
 | Freeform | Long-form manuscript and chapter organization |
 | Comics (new type) | Page, panel, caption and speech balloon elements |
 | Visual novels (new type) | Character expressions, backgrounds and branching dialogue |
@@ -135,8 +152,7 @@ Ideas worth exploring. Nothing here is scheduled.
 
 - Highland import and export
 - Production reports as CSV
-- Narrative export as JSON
-- Ren'Py, Ink and Yarn Spinner export for games
+- Ren'Py export for visual novels
 - Exporting many projects at once
 - Custom export templates
 

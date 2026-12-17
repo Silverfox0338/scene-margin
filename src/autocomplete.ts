@@ -1,6 +1,7 @@
 import { Extension } from '@tiptap/core'
 import { Plugin, PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
+import { docScenes, linkChoice, sceneTitle } from './branches'
 import type { Format, Kind } from './model'
 import { isScreenplay } from './page'
 import { withoutContinued } from './pagination'
@@ -14,6 +15,8 @@ type Suggestion = {
   suffix: string;
   /** Whether Enter also moves on to the next line. */
   finishes: boolean;
+  /** For a choice, the scene heading it will lead to. The typed arrow is removed instead of the label being added. */
+  scene?: number;
 }
 type Found = { from: number; items: Suggestion[] }
 
@@ -41,8 +44,42 @@ function matching(values: string[], typed: string) {
   return values.filter(value => value.startsWith(start)).slice(0, limit)
 }
 
-export function findSuggestions(state: EditorState, format: Format, others: KnownLine[], words: ExtraWords = {}): Found | undefined {
+/** Typing -> at the end of a choice offers the tab's scenes, matched anywhere in their headings. */
+function sceneLinks(state: EditorState): Found | undefined {
+  const { $from } = state.selection
+  if ($from.depth !== 1 || $from.parent.attrs.kind !== 'choice') return
+  const typed = $from.parent.textContent.match(/\s*->\s*([^>]*)$/)
+  if (!typed) return
+  const query = typed[1].trim().toUpperCase()
+  const items = docScenes(state.doc).filter(scene => scene.text.trim() && scene.text.toUpperCase().includes(query)).slice(0, limit)
+    .map(scene => ({ label: sceneTitle(scene.text), suffix: '', finishes: false, scene: scene.pos }))
+  return items.length ? { from: $from.pos - typed[0].length, items } : undefined
+}
+
+const logicWords = new Set(['if', 'and', 'or', 'not', 'true', 'false'])
+
+/** Inside an open bracket in a choice or an outcome, a name being typed is matched against the project's variables. */
+function variableNames(state: EditorState, names: string[]): Found | undefined {
   const { $from, empty } = state.selection
+  if (!empty || !$from.depth || !['choice', 'outcome'].includes($from.parent.attrs.kind) || !names.length) return
+  const before = $from.parent.textBetween(0, $from.parentOffset, '', '\n')
+  const typed = before.match(/\[[^[\]\n]*?(?:^|[\s(=<>!\[])([A-Za-z_][A-Za-z0-9_]*)$/)?.[1] ?? before.match(/\[([A-Za-z_][A-Za-z0-9_]*)$/)?.[1]
+  if (!typed || logicWords.has(typed.toLowerCase())) return
+  // A name that runs on after the cursor is being edited, not typed.
+  if (/^[A-Za-z0-9_]/.test($from.parent.textBetween($from.parentOffset, $from.parent.content.size, '', '\n'))) return
+  const start = typed.toLowerCase()
+  const items = names.filter(name => name.toLowerCase().startsWith(start) && name !== typed).slice(0, limit).map(label => ({ label, suffix: '', finishes: false }))
+  return items.length ? { from: $from.pos - typed.length, items } : undefined
+}
+
+export function findSuggestions(state: EditorState, format: Format, others: KnownLine[], words: ExtraWords = {}, variables: string[] = []): Found | undefined {
+  const { $from, empty } = state.selection
+  const named = variableNames(state, variables)
+  if (named) return named
+  if (empty && $from.depth && $from.parentOffset === $from.parent.content.size && $from.parent.textContent.length === $from.parent.content.size) {
+    const links = sceneLinks(state)
+    if (links) return links
+  }
   if (format === 'freeform' || !empty || !$from.depth || $from.parentOffset !== $from.parent.content.size) return
   const kind = $from.parent.attrs.kind as Kind
   const text = $from.parent.textContent
@@ -81,11 +118,13 @@ class SuggestionList {
   view: EditorView
   read: () => KnownLine[]
   words: () => ExtraWords
+  variables: () => string[]
   format: Format
 
-  constructor(view: EditorView, format: Format, read: () => KnownLine[], words: () => ExtraWords) {
+  constructor(view: EditorView, format: Format, read: () => KnownLine[], words: () => ExtraWords, variables: () => string[]) {
     this.view = view
     this.words = words
+    this.variables = variables
     this.format = format
     this.read = read
     this.element.className = 'suggestions'
@@ -104,7 +143,7 @@ class SuggestionList {
 
   update(view: EditorView, previous: EditorState) {
     if (view.state.doc === previous.doc && view.state.selection.eq(previous.selection) && suggestionKey.getState(view.state) === suggestionKey.getState(previous)) return
-    this.found = suggestionKey.getState(view.state) && view.hasFocus() ? findSuggestions(view.state, this.format, this.read(), this.words()) : undefined
+    this.found = suggestionKey.getState(view.state) && view.hasFocus() ? findSuggestions(view.state, this.format, this.read(), this.words(), this.variables()) : undefined
     this.active = 0
     this.render()
   }
@@ -148,6 +187,13 @@ class SuggestionList {
     const item = found.items[index]
     const { state } = this.view
     const { $from } = state.selection
+    if (item.scene !== undefined) {
+      // The arrow and what was typed after it go, and the choice leads to the scene.
+      const tr = state.tr.delete(found.from, $from.pos)
+      linkChoice(tr, $from.before(), tr.mapping.map(item.scene))
+      this.view.dispatch(tr.scrollIntoView())
+      return false
+    }
     const tr = state.tr.replaceWith(found.from, $from.pos, state.schema.text(item.label + item.suffix, $from.marks()))
     this.view.dispatch(tr.setSelection(TextSelection.create(tr.doc, found.from + item.label.length + item.suffix.length)).scrollIntoView())
     return item.finishes
@@ -180,13 +226,13 @@ class SuggestionList {
   }
 }
 
-export const Suggestions = Extension.create<{ format: Format; others: () => KnownLine[]; words: () => ExtraWords }>({
+export const Suggestions = Extension.create<{ format: Format; others: () => KnownLine[]; words: () => ExtraWords; variables: () => string[] }>({
   name: 'suggestions',
   // Has to see arrow keys, Enter and Tab before the script's own shortcuts.
   priority: 1000,
-  addOptions() { return { format: 'freeform', others: () => [], words: () => ({}) } },
+  addOptions() { return { format: 'freeform', others: () => [], words: () => ({}), variables: () => [] } },
   addProseMirrorPlugins() {
-    const { format, others, words } = this.options
+    const { format, others, words, variables } = this.options
     let list: SuggestionList | undefined
     return [new Plugin<boolean>({
       key: suggestionKey,
@@ -199,7 +245,7 @@ export const Suggestions = Extension.create<{ format: Format; others: () => Know
           return transaction.selectionSet ? false : previous
         },
       },
-      view: view => list = new SuggestionList(view, format, others, words),
+      view: view => list = new SuggestionList(view, format, others, words, variables),
       props: { handleKeyDown: (_, event) => list?.key(event) ?? false },
     })]
   },

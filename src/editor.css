@@ -96,6 +96,8 @@
 .outline li { position: relative; display: flex; align-items: flex-start; }
 .outline-text { display: grid; gap: 2px; min-width: 0; }
 .outline-synopsis { display: -webkit-box; overflow: hidden; color: var(--muted); font-size: 11px; line-height: 1.4; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.outline-warning { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 11px; line-height: 1.4; }
+.outline-warning.broken { color: var(--danger); }
 .outline button.active .outline-synopsis { color: inherit; opacity: 0.8; }
 .outline .outline-details { flex: none; width: 26px; height: 26px; margin: 2px 0 0 -28px; opacity: 0; color: var(--muted); }
 .outline li:hover .outline-details, .outline .outline-details:focus-visible { opacity: 1; }
@@ -236,6 +238,19 @@
 .script-block[data-script-block="transition"] { margin-left: 43%; font-weight: 700; text-align: right; }
 .script-block[data-script-block="audio"], .script-block[data-script-block="screen"], .script-block[data-script-block="choice"], .script-block[data-script-block="outcome"], .script-block[data-script-block="direction"] { margin-left: 12px; padding-left: 10px; border-left: 2px solid var(--paper-rule); }
 .script-block[data-script-block="outcome"] { margin-left: 26px; }
+/* The scene a choice leads to. Pages and print draw it from the block; the editor shows a button with the same words instead. */
+.script-block[data-target-label]::after, .choice-target { margin-inline-start: .6em; color: var(--paper-link); font-weight: 400; }
+.script-block[data-target-label]::after { content: '\2192\00a0' attr(data-target-label); }
+.script-block[data-target-missing]::after, .choice-target[data-missing] { color: var(--danger); }
+.ProseMirror .script-block[data-target-label]::after { content: none; }
+.choice-target { cursor: pointer; user-select: none; }
+.choice-target::before { content: '\2192\00a0'; }
+.choice-target:not([data-missing]):hover { text-decoration: underline; }
+.choice-target[data-missing] { cursor: default; }
+/* Bracketed conditions and changes in choices and outcomes. They print as written. */
+.ProseMirror .script-logic { border-radius: 3px; background: color-mix(in srgb, var(--paper-link) 9%, transparent); color: var(--paper-link); }
+.ProseMirror .script-logic.logic-never { background: none; color: var(--paper-muted); text-decoration: underline dashed var(--paper-comment); text-underline-offset: .2em; }
+.ProseMirror .script-logic.logic-problem { background: none; color: inherit; text-decoration: underline wavy var(--danger); text-decoration-skip-ink: none; text-underline-offset: .2em; }
 .format-podcast .script-block[data-script-block="speaker"], .format-podcast .script-block[data-script-block="dialogue"], .format-stage .script-block[data-script-block="character"] { margin-left: 0; }
 .format-podcast .script-block[data-script-block="dialogue"], .format-video .script-block[data-script-block="voiceover"] { width: auto; }
 .format-video .script-block[data-script-block="voiceover"] { margin-left: 12px; }
@@ -348,3 +363,34 @@
 .menu-popover .color-swatches button > svg { color: inherit; }
 .menu-popover .color-swatches button:nth-child(n+11):nth-child(-n+30) { margin-top: 6px; }
 [data-theme="dark"] .menu-popover .color-swatches button { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.2); }
+
+/* Playtest: the story so far, the scene being played, and the variables. */
+.playtest { display: flex; flex-direction: column; gap: 12px; }
+.playtest-start, .playtest-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.playtest-log { display: grid; gap: 4px; max-height: 38vh; margin: 0; padding: 0; overflow-y: auto; color: var(--muted); font-size: 12px; line-height: 1.45; list-style: none; }
+.playtest-log:empty { display: none; }
+.playtest-log .playtest-scene { margin-top: 6px; color: var(--ink); font-weight: 650; }
+.playtest-log .playtest-chose { color: var(--accent-ink); }
+.playtest-log .playtest-chose::before { content: '\25B8\00a0'; }
+.playtest-log .playtest-change { font-variant-numeric: tabular-nums; }
+.playtest-log .playtest-skipped { color: var(--danger); }
+.playtest-log .kind-character, .playtest-scene .kind-character { margin-bottom: -2px; font-weight: 650; }
+section.playtest-scene { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--chrome); font-size: 13px; line-height: 1.5; }
+section.playtest-scene h3 { margin: 0; font-size: 13px; }
+.playtest-heading { padding: 0; border: 0; background: none; color: var(--ink); font-weight: 700; text-align: start; cursor: pointer; }
+.playtest-heading:hover { text-decoration: underline; }
+section.playtest-scene p { margin: 0; }
+.playtest-choices { display: grid; gap: 6px; margin: 4px 0 0; padding: 0; list-style: none; }
+.playtest-choices .button { width: 100%; min-height: 34px; padding: 6px 10px; justify-content: flex-start; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); color: var(--ink); text-align: start; white-space: normal; }
+.playtest-choices .button:hover { border-color: var(--accent); background: var(--selected); color: var(--accent-ink); }
+.playtest-choices .hidden-choice { display: grid; gap: 2px; border-style: dashed; opacity: .75; }
+.playtest-choices .hidden-choice small { color: var(--muted); font-size: 11px; }
+.playtest-end { color: var(--muted); font-style: italic; }
+.playtest-toggle { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+.playtest-values h3 { margin: 0 0 4px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.playtest-values dl { display: grid; gap: 6px; margin: 8px 0 0; }
+.playtest-values dl > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 8px; }
+.playtest-values dt { overflow: hidden; font-family: ui-monospace, monospace; font-size: 12px; text-overflow: ellipsis; }
+.playtest-values dd { margin: 0; }
+.playtest-values :is(input, select) { width: 100%; min-height: 30px; padding: 3px 8px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--chrome); color: var(--ink); font-size: 12px; }
+.playtest-values input[aria-invalid="true"] { border-color: var(--danger); }

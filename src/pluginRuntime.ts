@@ -83,7 +83,8 @@ function parseProposal(value: unknown, kinds: Kind[]): Proposal {
   const edit = object(proposal.edit)
   if (edit.type === 'replaceSelection') return { message, edit: { type: edit.type, text: string(edit.text, 20_000, 'replacement text', true) } }
   if (edit.type === 'insertBlocks') {
-    const blocks = parseBlocks(edit.blocks, kinds, 30)
+    // Plugins can't make links between scenes, so any IDs they send are dropped.
+    const blocks = parseBlocks(edit.blocks, kinds, 30).map(({ sceneId: _scene, target: _target, ...block }) => block)
     if (!blocks.length) throw new Error('The plugin returned an empty insertion.')
     return { message, edit: { type: edit.type, blocks } }
   }
@@ -132,7 +133,8 @@ type Response = { result: unknown; actions: Action[]; messages: string[]; stored
 
 /** Plugins get a picture's description but never the picture, and no internal comment IDs. */
 function describeBlock(block: Block, index?: number): unknown {
-  const { image, table, dual, spans, ...rest } = block
+  // Links between scenes aren't part of plugin API 1.0.
+  const { image, table, dual, spans, sceneId: _scene, target: _target, ...rest } = block
   return { ...(index === undefined ? {} : { index }), ...rest, ...(image ? { alt: image.alt } : {}),
     ...(spans ? { spans: spans.map(({ commentIds, ...span }) => span).filter(span => Object.keys(span).length > 3 || span.formats.length) } : {}),
     ...(table ? { table: { ...table, rows: table.rows.map(cells => cells.map(cell => ({ ...cell, blocks: cell.blocks.map(item => describeBlock(item)) }))) } } : {}),

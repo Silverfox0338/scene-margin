@@ -1,6 +1,7 @@
 import type { PageSetup, TitlePage } from './page'
 import { cleanSceneNumber } from './sceneNumbers'
 import { validWidths } from './tableModel'
+import type { GameVariable } from './variables'
 
 export const blockNames = {
   scene: 'Scene heading', act: 'Act', action: 'Action', character: 'Character',
@@ -33,11 +34,13 @@ export type EmbeddedImage = { src: string; alt: string }
 /**
  * sceneNumber is a number the writer fixed, such as 12A. Scene headings without one are numbered automatically.
  * synopsis and status belong to outline headings: a short summary of what happens, and how far along the part is.
+ * sceneId names a scene heading that a choice leads to, and target is the sceneId a choice leads to. Both belong
+ * to blocks in the tab's own list, never inside a table or dual dialogue.
  */
 export type Block = ParagraphFormatting & PageLock & { kind: Kind; text: string; spans?: TextSpan[]; checked?: boolean; sceneNumber?: string;
   synopsis?: string; status?: SceneStatus; image?: EmbeddedImage; table?: ScriptTable; dual?: DualDialogue;
   /** The latest revision set that changed this block without adding text, such as a deletion or a new element type. */
-  revision?: string }
+  revision?: string; sceneId?: string; target?: string }
 /**
  * A locked page that starts in this block: its label, such as 12 or 12A, and how far into the block's text it starts.
  * Only blocks of a tab whose pages are locked carry one.
@@ -68,7 +71,10 @@ export type Draft = { id: string; name: string; template: Template; tabs: Docume
   page?: PageSetup; titlePage?: TitlePage; sceneNumbers?: boolean;
   /** Words spell check should accept in this script, such as invented names. */
   dictionary?: string[];
-  revisions?: Revisions }
+  revisions?: Revisions;
+
+  /** Variables that game script choices check and change, shared by every tab. */
+  variables?: GameVariable[] }
 export type LegacyDraft = Omit<Draft, 'tabs'> & { blocks: Block[] }
 
 export const formats: Format[] = ['film', 'tv', 'stage', 'podcast', 'video', 'game', 'freeform']
@@ -157,8 +163,9 @@ export function convertBlocks(blocks: Block[], kinds: Kind[]): Block[] {
     if (block.table) return [{ ...block, table: { ...block.table, rows: block.table.rows.map(row => row.map(cell => ({ ...cell, blocks: convertBlocks(cell.blocks, kinds) }))) } }]
     const kind = convertKind(block.kind, kinds)
     if (kind === block.kind) return [block]
-    const { sceneNumber, synopsis, status, ...rest } = block
+    const { sceneNumber, synopsis, status, sceneId, target, ...rest } = block
     return [{ ...rest, kind, ...(kind === 'scene' && sceneNumber ? { sceneNumber } : {}),
+      ...(kind === 'scene' && sceneId ? { sceneId } : {}), ...(kind === 'choice' && target ? { target } : {}),
       ...(outlineKinds.includes(kind) ? { ...(synopsis ? { synopsis } : {}), ...(status ? { status } : {}) } : {}) }]
   })
 }
@@ -246,6 +253,9 @@ export function isCommentId(value: unknown): value is string {
   return typeof value === 'string' && /^id-[a-f0-9]{24}$/.test(value)
 }
 
+/** Scene IDs and choice targets have the same form as other IDs from newId. */
+export const isSceneId = isCommentId
+
 export const imageFileLimit = 2_000_000
 export const projectImageLimit = 13_000_000
 export function safeImageSource(value: unknown): value is string {
@@ -324,8 +334,9 @@ function parseTable(value: unknown, kinds: Kind[]): ScriptTable {
 }
 
 export function parseBlocks(value: unknown, kinds: Kind[], max = 20_000, embeds = true): Block[] {
+  const sceneIds = new Set<string>()
   return list(value, max, 'script blocks').map(entry => {
-    const { kind, text, spans, alignment, indent, paragraphStyle, lineHeight, spaceAfter, checked, sceneNumber, synopsis, status, image, table, dual, revision, pageLock, pageLockAt } = object(entry)
+    const { kind, text, spans, alignment, indent, paragraphStyle, lineHeight, spaceAfter, checked, sceneNumber, synopsis, status, image, table, dual, revision, pageLock, pageLockAt, sceneId, target } = object(entry)
     if (!isKind(kind) || (!kinds.includes(kind) && !isListKind(kind) && !(embeds && embedKinds.includes(kind)))) throw new Error('A script block has an unsupported type.')
     const content = string(text, 250_000, 'block text', true)
     if ((revision !== undefined && !isRevisionId(revision)) || (pageLock !== undefined && (!cleanSceneNumber(pageLock) || !embeds))
@@ -342,13 +353,22 @@ export function parseBlocks(value: unknown, kinds: Kind[], max = 20_000, embeds 
     if (sceneNumber !== undefined && (kind !== 'scene' || !cleanSceneNumber(sceneNumber))) throw new Error('A scene number can be up to 8 letters, digits, dots or hyphens, on a scene heading.')
     if ((synopsis !== undefined || status !== undefined) && !outlineKinds.includes(kind)) throw new Error('Only headings can have a synopsis or status.')
     if (status !== undefined && !isSceneStatus(status)) throw new Error('A heading has an unsupported status.')
+    // Links between scenes live only in the tab's own list of blocks, which is the one that allows embeds.
+    if ((sceneId !== undefined || target !== undefined) && !embeds) throw new Error('Only scenes and choices outside tables and dual dialogue can be linked.')
+    if (sceneId !== undefined && (kind !== 'scene' || !isSceneId(sceneId))) throw new Error('A scene ID can only be on a scene heading.')
+    if (target !== undefined && (kind !== 'choice' || !isSceneId(target))) throw new Error('Only a choice can lead to a scene.')
+    if (isSceneId(sceneId)) {
+      if (sceneIds.has(sceneId)) throw new Error('A scene ID is duplicated.')
+      sceneIds.add(sceneId)
+    }
     const summary = synopsis === undefined ? '' : string(synopsis, synopsisLimit, 'synopsis', true).trim()
     return { kind, text: content, ...(spans === undefined ? {} : { spans: parseSpans(spans, content.length) }),
       ...(alignment ? { alignment } : {}), ...(within(indent, 0, 160) && indent ? { indent } : {}),
       ...(isParagraphStyle(paragraphStyle) ? { paragraphStyle } : {}), ...(within(lineHeight, 1, 3) ? { lineHeight } : {}),
       ...(within(spaceAfter, 0, 48) ? { spaceAfter } : {}), ...(kind === 'checklist' && checked ? { checked: true } : {}),
       ...(sceneNumber !== undefined ? { sceneNumber: cleanSceneNumber(sceneNumber) } : {}),
-      ...(summary ? { synopsis: summary } : {}), ...(isSceneStatus(status) ? { status } : {}), ...production }
+      ...(summary ? { synopsis: summary } : {}), ...(isSceneStatus(status) ? { status } : {}), ...production,
+      ...(isSceneId(sceneId) ? { sceneId } : {}), ...(isSceneId(target) ? { target } : {}) }
   })
 }
 
