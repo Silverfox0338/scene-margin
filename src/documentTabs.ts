@@ -1,4 +1,5 @@
-import { list, newId, object, parseBlocks, parseComments, projectImageLimit, string, type DocumentTab, type Template } from './model'
+import { parseLocks } from './revisions'
+import { formats, list, newId, object, parseBlocks, parseComments, projectImageLimit, string, tabTemplate, type DocumentTab, type Format, type Template } from './model'
 
 export const tabLimit = 100
 export const tabDepthLimit = 3
@@ -10,12 +11,17 @@ export function orderedTabs(tabs: DocumentTab[], parentId: string | null = null,
 export function parseTabs(value: unknown, template: Template): DocumentTab[] {
   const tabs = list(value, tabLimit, 'document tabs').map(entry => {
     const raw = object(entry)
-    const blocks = parseBlocks(raw.blocks, template.kinds)
+    if (raw.format !== undefined && !formats.includes(raw.format as Format)) throw new Error('A tab has an unsupported format.')
+    const format = raw.format as Format | undefined
+    const own = tabTemplate({ template }, { format })
+    const blocks = parseBlocks(raw.blocks, own.kinds)
     return {
       id: string(raw.id, 80, 'tab ID'), name: string(raw.name, 100, 'tab name'),
       parentId: raw.parentId === null ? null : string(raw.parentId, 80, 'parent tab ID'),
-      blocks: blocks.length ? blocks : [{ kind: template.kinds[0], text: '' }],
+      blocks: blocks.length ? blocks : [{ kind: own.kinds[0], text: '' }],
+      ...(own !== template ? { format } : {}),
       ...(raw.comments === undefined ? {} : { comments: parseComments(raw.comments) }),
+      ...(parseLocks(raw.locked) ? { locked: parseLocks(raw.locked) } : {}),
     }
   })
   if (!tabs.length || new Set(tabs.map(tab => tab.id)).size !== tabs.length) throw new Error('A project needs at least one tab with a unique ID.')

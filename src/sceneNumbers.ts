@@ -14,7 +14,7 @@ type Numbered = { kind: string; text: string; sceneNumber?: string }
 const whole = (number: string) => Number(number.match(/^\d+/)?.[0] ?? NaN)
 
 /** The next letter suffix: 12 → 12A, 12A → 12B, 12Z → 12AA. */
-function nextLetter(number: string) {
+export function nextLetter(number: string) {
   const [, stem, letters] = number.match(/^(.*?)([A-Z]*)$/)!
   if (!letters) return `${stem}A`
   const last = letters.at(-1)!
@@ -26,8 +26,9 @@ function nextLetter(number: string) {
  * It takes a letter after the scene before instead (12A), the way scripts in production do, when a fixed number comes later
  * and either the scene before is fixed or lettered, or the next whole number is already that later fixed one's.
  * So scenes added between fixed scenes never reuse a number those scenes left behind.
+ * Once scenes are locked, every new scene takes a letter, the ones added after the last scene too.
  */
-export function sceneLabels(blocks: Numbered[]): Map<number, string> {
+export function sceneLabels(blocks: Numbered[], locked = false): Map<number, string> {
   const labels = new Map<number, string>()
   const scenes = blocks.flatMap((block, index) => block.kind === 'scene' && block.text.trim() ? [{ index, fixed: cleanSceneNumber(block.sceneNumber) }] : [])
   const ahead: (string | undefined)[] = []
@@ -42,7 +43,7 @@ export function sceneLabels(blocks: Numbered[]): Map<number, string> {
     if (!label) {
       const later = ahead[order]
       const next = (Number.isFinite(whole(previous)) ? whole(previous) : order) + 1
-      const lettered = later !== undefined && (held || /[A-Z]$/.test(previous) || !(whole(later) > next))
+      const lettered = (locked && (!!previous || later !== undefined)) || (later !== undefined && (held || /[A-Z]$/.test(previous) || !(whole(later) > next)))
       // Scenes added before a fixed first scene go in front of it: A1, B1.
       label = !lettered ? String(next) : previous ? nextLetter(previous) : `${String.fromCharCode(65 + Math.min(order, 25))}${later}`
     }

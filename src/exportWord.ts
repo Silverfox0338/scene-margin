@@ -336,7 +336,7 @@ export function exportWord(draft: Draft, tabs: DocumentTab[]): Uint8Array {
   const page = draft.page ?? formatPage(draft.template.format)
   const writer = new WordWriter(draft, page)
   const blocks = tabs.flatMap(tab => tab.blocks)
-  const labels = draft.sceneNumbers ? sceneLabels(blocks) : new Map<number, string>()
+  const labels = draft.sceneNumbers ? sceneLabels(blocks, tabs.every(tab => tab.locked?.scenes)) : new Map<number, string>()
   let index = 0
   const body = tabs.map((tab, order) => {
     // Several tabs run on, each starting on a new page under its name, as Print all tabs shows them.

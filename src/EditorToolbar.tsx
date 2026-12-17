@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { Editor } from '@tiptap/react'
 import { useEditorState } from '@tiptap/react'
-import { AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, ChevronDown, Columns2, Command as CommandIcon, Ellipsis, Highlighter, ImagePlus, IndentDecrease, IndentIncrease, Italic, Link2, List, ListChecks, ListChevronsUpDown, ListOrdered, MessageSquarePlus, Minus, PaintRoller, PanelLeft, PanelRight, Plus, Printer, Redo2, RemoveFormatting, Search, SpellCheck, Underline, Undo2 } from 'lucide-react'
+import { AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, ChevronDown, Columns2, Command as CommandIcon, Ellipsis, Highlighter, ImagePlus, IndentDecrease, IndentIncrease, Italic, Link2, List, ListChecks, ListChevronsUpDown, ListOrdered, MessageSquarePlus, Minus, PaintRoller, PanelLeft, PanelRight, Plus, Printer, Redo2, RemoveFormatting, Search, SpellCheck, Underline, Undo2, X } from 'lucide-react'
 import { Dialog } from './dialogs'
 import { EditorMenu } from './EditorMenu'
 import { captureAnchor, changeBlocks, changeIndent, insertBlocks, setAlignment, setKind, type Anchor } from './editor'
@@ -11,6 +11,7 @@ import { TableMenu } from './TableMenu'
 import { insertTable } from './tables'
 import { dualState, insertDual, toggleDual } from './dual'
 import { TextColor } from './TextColor'
+import { cleanWord, dictionaryLimit } from './dictionary'
 
 type EditorDialog = { type: 'commands' | 'proof' } | { type: 'link' | 'comment' | 'image'; anchor: Anchor }
 export type ToolbarCommand = { name: string; run: () => void; keywords?: string }
@@ -28,11 +29,12 @@ function ToolButton({ label, icon, run, pressed, expanded, disabled }: {
     disabled={disabled} onMouseDown={event => event.preventDefault()} onClick={run}>{icon}</button>
 }
 
-export function EditorToolbar({ editor, kinds, hidden, onZoom, outline, tools, search, onOutline, onTools, onSearch, split, onSplit, onPrint, onComments, onAddComment, imageSize, commentCount, extraCommands }: {
+export function EditorToolbar({ editor, kinds, hidden, onZoom, outline, tools, search, onOutline, onTools, onSearch, split, onSplit, onPrint, onComments, onAddComment, imageSize, commentCount, extraCommands, dictionary, onDictionary }: {
   editor: Editor; kinds: Kind[]; hidden: boolean; onZoom: (zoom: number) => void;
   outline: boolean; tools: boolean; split: boolean; onSplit: () => void; search: boolean; onOutline: () => void; onTools: () => void;
   onSearch: () => void; onPrint: () => void; onComments: () => void;
   onAddComment: (comment: ScriptComment, blocks: Block[]) => void; imageSize: number; commentCount: number; extraCommands: ToolbarCommand[];
+  dictionary: string[]; onDictionary: (words: string[]) => void;
 }) {
   const current = useEditorState({ editor, selector: ({ editor }) => {
     const attrs = editor.state.selection.$from.parent.attrs
@@ -49,6 +51,8 @@ export function EditorToolbar({ editor, kinds, hidden, onZoom, outline, tools, s
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [spelling, setSpelling] = useState(true)
+  const [newWord, setNewWord] = useState('')
+  const [wordError, setWordError] = useState('')
   const [painting, setPainting] = useState(false)
   const [more, setMore] = useState(false)
   const [fontInput, setFontInput] = useState(String(current.size))
@@ -323,6 +327,27 @@ export function EditorToolbar({ editor, kinds, hidden, onZoom, outline, tools, s
         setDialog(undefined)
         editor.chain().focus().setTextSelection({ from: issue.from, to: issue.to }).scrollIntoView().run()
       }}><strong>{issue.label}</strong><span>{issue.text.trim()}</span></button>)}</div>
+      <h3 className="proof-heading">Words to accept</h3>
+      <p className="proof-note" id="dictionary-note">Spell check skips these words in this script. Character names are accepted already.</p>
+      <form className="dictionary-add" onSubmit={event => {
+        event.preventDefault()
+        const word = cleanWord(newWord)
+        if (!word) { setWordError('Enter one word, without spaces.'); return }
+        if (dictionary.some(item => item.toLowerCase() === word.toLowerCase())) { setWordError(`“${word}” is already in the list.`); return }
+        if (dictionary.length >= dictionaryLimit) { setWordError(`The list holds up to ${dictionaryLimit} words.`); return }
+        onDictionary([...dictionary, word].sort((a, b) => a.localeCompare(b)))
+        setNewWord('')
+        setWordError('')
+      }}>
+        <label className="form-label">New word<input value={newWord} maxLength={60} spellCheck={false} aria-describedby="dictionary-note" aria-invalid={!!wordError}
+          onChange={event => { setNewWord(event.target.value); setWordError('') }} /></label>
+        <button className="button quiet" type="submit">Add</button>
+      </form>
+      {wordError && <p className="inline-error" role="alert">{wordError}</p>}
+      {dictionary.length ? <ul className="dictionary-list" aria-label="Words to accept">{dictionary.map(word => <li key={word}>
+        <span>{word}</span>
+        <button className="icon-button" aria-label={`Remove ${word}`} title="Remove" onClick={() => onDictionary(dictionary.filter(item => item !== word))}><X size={14} /></button>
+      </li>)}</ul> : <p className="proof-note">No words added yet.</p>}
     </Dialog>}
     {dialog && (dialog.type === 'link' || dialog.type === 'comment' || dialog.type === 'image') && <Dialog
       title={dialog.type === 'link' ? 'Insert link' : dialog.type === 'comment' ? 'Add comment' : 'Insert image'}

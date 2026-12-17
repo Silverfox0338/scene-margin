@@ -1,6 +1,8 @@
 import { createDraft, mainTab, object, parseBlocks, parseTemplate, string, type Draft } from './model'
+import { parseDictionary } from './dictionary'
 import { parseTabs } from './documentTabs'
 import { parsePage, parseTitlePage } from './page'
+import { parseRevisions } from './revisions'
 
 type StoreName = 'drafts' | 'plugins' | 'preferences'
 
@@ -104,7 +106,9 @@ export async function restore(file: File): Promise<Draft> {
   if (data.version !== 1) return { ...draft, tabs: parseTabs(raw.tabs, template),
     ...(raw.page === undefined ? {} : { page: parsePage(raw.page) }),
     ...(raw.titlePage === undefined ? {} : { titlePage: parseTitlePage(raw.titlePage) }),
-    ...(raw.sceneNumbers === true ? { sceneNumbers: true } : {}) }
+    ...(raw.sceneNumbers === true ? { sceneNumbers: true } : {}),
+    ...(parseDictionary(raw.dictionary).length ? { dictionary: parseDictionary(raw.dictionary) } : {}),
+    ...(parseRevisions(raw.revisions) ? { revisions: parseRevisions(raw.revisions) } : {}) }
   const blocks = parseBlocks(raw.blocks, template.kinds)
   return { ...draft, tabs: [mainTab(blocks.length ? blocks : [{ kind: template.kinds[0], text: '' }])] }
 }

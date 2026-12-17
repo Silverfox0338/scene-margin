@@ -29,8 +29,8 @@ add('START.txt', new TextEncoder().encode(`Scene Margin ${version}
 Scene Margin by Silverfox0338. Source-available under the Scene Margin License (see LICENSE).
 
 Platforms
-  Scene Margin 1.0 is Windows-focused: tested on Windows in Edge and Chromium.
-  The server runs anywhere Node 24 does. A desktop app is planned.
+  Scene Margin is Windows-focused: tested on Windows in Edge and Chromium.
+  The server runs anywhere Node 24 does. A Windows desktop app is on the Releases page.
 
 Run it
   You need Node 24 or later. Nothing else needs installing.

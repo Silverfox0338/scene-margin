@@ -7,7 +7,9 @@ export type MenuAction = {
   checked?: boolean; separated?: boolean;
 }
 
-export function EditorMenu({ label, items, content, extraClass = '', icon, iconOnly = false }: { label: string; items: MenuAction[];
+export function EditorMenu({ label, items, content, extraClass = '', icon, iconOnly = false, floating = false }: { label: string; items: MenuAction[];
+  /** Places the menu over the page, for a trigger inside a narrow scrolling panel that would cut it off. */
+  floating?: boolean;
   /** Anything shown above the items. */
   content?: (close: () => void) => ReactNode; extraClass?: string; icon?: ReactNode; iconOnly?: boolean }) {
   const [open, setOpen] = useState(false)
@@ -20,11 +22,25 @@ export function EditorMenu({ label, items, content, extraClass = '', icon, iconO
       if (event.target instanceof Node && !container.current?.contains(event.target)) setOpen(false)
     }
     document.addEventListener('pointerdown', dismiss)
-    return () => document.removeEventListener('pointerdown', dismiss)
-  }, [open])
+    // A floating menu stays put on screen, so it closes when what it belongs to scrolls away.
+    const scrolled = (event: Event) => { if (!popover.current?.contains(event.target as Node)) setOpen(false) }
+    if (floating) document.addEventListener('scroll', scrolled, true)
+    return () => {
+      document.removeEventListener('pointerdown', dismiss)
+      document.removeEventListener('scroll', scrolled, true)
+    }
+  }, [open, floating])
   useLayoutEffect(() => {
     const menu = popover.current
     if (!open || !menu) return
+    if (floating && trigger.current) {
+      const anchor = trigger.current.getBoundingClientRect()
+      const { width, height } = menu.getBoundingClientRect()
+      menu.style.position = 'fixed'
+      menu.style.left = `${Math.max(8, Math.min(anchor.left, window.innerWidth - 8 - width))}px`
+      menu.style.top = `${anchor.bottom + 4 + height > window.innerHeight - 8 ? Math.max(8, anchor.top - 4 - height) : anchor.bottom + 4}px`
+      return
+    }
     const { left, right } = menu.getBoundingClientRect()
     const shift = Math.max(Math.min(0, window.innerWidth - 8 - right), 8 - left)
     if (shift) menu.style.translate = `${shift}px`

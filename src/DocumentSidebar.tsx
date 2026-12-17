@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react'
-import { ArrowDown, ArrowUp, Columns2, Copy, FileText, FolderInput, MoreHorizontal, NotebookPen, Pencil, Plus, Trash2, X } from 'lucide-react'
-import { Confirm, Dialog } from './dialogs'
+import { ArrowDown, ArrowUp, Columns2, Copy, FileText, FolderInput, LayoutTemplate, MoreHorizontal, NotebookPen, Pencil, Plus, Trash2, X } from 'lucide-react'
+import { Confirm, Dialog, FormatIcon } from './dialogs'
 import { changeTabOrder, createTab, moveTargets, orderedTabs, tabDepthLimit, tabLimit } from './documentTabs'
 import { currentOutline } from './editor'
-import { newId, outlineKinds, statusNames, type DocumentTab, type Draft } from './model'
+import { convertBlocks, newId, type Block, outlineKinds, statusNames, tabTemplate, templates, type DocumentTab, type Draft, type Format } from './model'
 import { EditorMenu } from './EditorMenu'
 import { sceneLabels } from './sceneNumbers'
 import { dropTarget, movesSomewhere, stepTarget } from './sceneMove'
 
-type DialogAction = { type: 'rename' | 'move' | 'delete'; tab: DocumentTab }
+type DialogAction = { type: 'rename' | 'move' | 'delete' | 'format'; tab: DocumentTab }
 
 export function DocumentSidebar({ draft, tab, beside, index = 0, onSelect, onOpenBeside, onChange, onJump, onClose, onMove, onDetails }: {
   draft: Draft; tab: DocumentTab; beside?: DocumentTab; index?: number; onSelect: (id: string) => void; onOpenBeside: (id: string) => void;
-  onChange: (tabs: DocumentTab[]) => void; onJump: (index: number) => void; onClose: () => void;
+  /** replaced gives new text for tabs whose text the change rewrites. */
+  onChange: (tabs: DocumentTab[], replaced?: Record<string, Block[]>) => void; onJump: (index: number) => void; onClose: () => void;
   /** Moves the part of the script that starts at a heading so it begins at the target block. Returns where it landed. */
   onMove: (heading: number, target: number, keyboard: boolean) => number | undefined;
   /** Opens the synopsis and status of the heading at this block. */
@@ -83,6 +84,16 @@ export function DocumentSidebar({ draft, tab, beside, index = 0, onSelect, onOpe
     onSelect(next.id)
   }
 
+  /** Writes the tab in another format, turning each element into its nearest match there. */
+  function changeFormat(item: DocumentTab, format: Format) {
+    const own = format === draft.template.format ? undefined : format
+    const { format: _old, ...rest } = item
+    const next = { ...rest, ...(own ? { format: own } : {}) }
+    const blocks = convertBlocks(item.blocks, tabTemplate(draft, next).kinds)
+    onChange(tabs.map(tab => tab.id === item.id ? { ...next, blocks } : tab), { [item.id]: blocks })
+    closeDialog()
+  }
+
   function remove(item: DocumentTab) {
     const removed = new Set([item.id, ...orderedTabs(tabs, item.id).map(child => child.tab.id)])
     const remaining = tabs.filter(tab => !removed.has(tab.id))
@@ -93,7 +104,7 @@ export function DocumentSidebar({ draft, tab, beside, index = 0, onSelect, onOpe
   }
 
   function show(type: DialogAction['type'], tab: DocumentTab) {
-    setValue(type === 'rename' ? tab.name : tab.parentId ?? '')
+    setValue(type === 'rename' ? tab.name : type === 'format' ? tabTemplate(draft, tab).format : tab.parentId ?? '')
     setDialog({ type, tab })
   }
 
@@ -109,11 +120,21 @@ export function DocumentSidebar({ draft, tab, beside, index = 0, onSelect, onOpe
       const targets = moveTargets(tabs, item)
       const selected = item.id === tab.id
       const parent = tabs.find(parent => parent.id === item.parentId)
-      return <li key={item.id} className={`tab-row ${selected ? 'selected' : item.id === beside?.id ? 'beside' : ''}`} style={{ paddingInlineStart: (depth - 1) * 13 }}>
-        <button className="tab-select" aria-current={selected ? 'true' : undefined} aria-description={parent ? `Subtab of ${parent.name}` : undefined} title={item.name} onClick={() => onSelect(item.id)}><FileText size={15} /><span>{item.name}</span></button>
-        <EditorMenu label={`Options for ${item.name}`} extraClass="tab-options" icon={<MoreHorizontal size={17} />} iconOnly items={[
+      const own = tabTemplate(draft, item)
+      const ownFormat = own !== draft.template ? own : undefined
+      return <li key={item.id} className={`tab-row ${selected ? 'selected' : item.id === beside?.id ? 'beside' : ''}`} style={{ paddingInlineStart: (depth - 1) * 13 }}
+        onContextMenu={event => {
+          // Right-clicking a tab opens its options, as the ... button does.
+          event.preventDefault()
+          event.currentTarget.querySelector<HTMLButtonElement>('.tab-options > .menu-trigger')?.click()
+        }}>
+        <button className="tab-select" aria-current={selected ? 'true' : undefined} aria-description={[parent ? `Subtab of ${parent.name}` : '', ownFormat ? `${ownFormat.name} format` : ''].filter(Boolean).join('. ') || undefined}
+          title={ownFormat ? `${item.name} (${ownFormat.name})` : item.name} onClick={() => onSelect(item.id)}>
+          {ownFormat ? <FormatIcon format={ownFormat.format} size={15} /> : <FileText size={15} />}<span>{item.name}</span></button>
+        <EditorMenu label={`Options for ${item.name}`} extraClass="tab-options" floating icon={<MoreHorizontal size={17} />} iconOnly items={[
           { label: 'Open side by side', icon: <Columns2 size={15} />, disabled: selected || item.id === beside?.id, run: () => onOpenBeside(item.id) },
           { label: 'Rename tab', icon: <Pencil size={15} />, run: () => show('rename', item) },
+          { label: 'Format…', icon: <LayoutTemplate size={15} />, run: () => show('format', item) },
           { label: 'Add subtab', icon: <Plus size={15} />, disabled: atLimit || depth >= tabDepthLimit, run: () => add(item.id) },
           { label: 'Duplicate tab', icon: <Copy size={15} />, disabled: atLimit, run: () => duplicate(item) },
           { label: 'Move up', icon: <ArrowUp size={15} />, disabled: siblingIndex === 0, run: () => onChange(changeTabOrder(tabs, item, -1)) },
@@ -163,6 +184,19 @@ export function DocumentSidebar({ draft, tab, beside, index = 0, onSelect, onOpe
           {moveTargets(tabs, dialog.tab).map(({ tab, depth }) => <option key={tab.id} value={tab.id}>{'↳ '.repeat(depth - 1)}{tab.name}</option>)}
         </select></label>
         <div className="dialog-actions"><button type="button" className="button quiet" onClick={closeDialog}>Cancel</button><button className="button primary" disabled={value === (dialog.tab.parentId ?? '')}>Move tab</button></div>
+      </form>
+    </Dialog>}
+    {dialog?.type === 'format' && <Dialog title={`Format for “${dialog.tab.name}”`} description="Only this tab changes. Each element becomes its nearest match in the new format, such as Character to Speaker." wide onClose={closeDialog}>
+      <form onSubmit={event => { event.preventDefault(); changeFormat(dialog.tab, value as Format) }}>
+        <fieldset className="template-grid"><legend>Format</legend>
+          {templates.map(template => <label key={template.id} className={`template-option ${value === template.format ? 'selected' : ''}`}>
+            <input type="radio" name="tab-format" checked={value === template.format} onChange={() => setValue(template.format)} />
+            <span className={`format-icon ${template.format}`}><FormatIcon format={template.format} /></span>
+            <span><strong>{template.name}{template.format === draft.template.format ? ' (project format)' : ''}</strong><small>{template.description}</small></span>
+          </label>)}
+        </fieldset>
+        <div className="dialog-actions"><button type="button" className="button quiet" onClick={closeDialog}>Cancel</button>
+          <button className="button primary" disabled={value === tabTemplate(draft, dialog.tab).format}>Change format</button></div>
       </form>
     </Dialog>}
     {dialog?.type === 'delete' && <Confirm title="Delete tab?" text={tabs.some(item => item.parentId === dialog.tab.id)

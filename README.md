@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 1.0.0" src="https://img.shields.io/badge/version-1.0.0-1f6b52">
+  <img alt="Version 1.1.0" src="https://img.shields.io/badge/version-1.1.0-1f6b52">
   <img alt="Windows-focused" src="https://img.shields.io/badge/platform-Windows--focused-1f6b52">
   <img alt="Node 24 or later" src="https://img.shields.io/badge/node-%E2%89%A524-1f6b52">
   <img alt="License: source-available" src="https://img.shields.io/badge/license-source--available-8fd3b4">
@@ -36,7 +36,7 @@ Pick a project type and Scene Margin sets up a formatted draft, with real pages 
 - **Fast typing.** Enter and Tab move between elements, with autocomplete for characters and places.
 - **Final Draft, Fountain and Word.** Import and export Final Draft, Fountain and Word, with a warning before an export drops anything.
 - **Projects with tabs.** Nested tabs, side-by-side editing, comments, tables and images.
-- **Hard to lose work.** Version history, a 30-day trash, conflict copies and daily backups to other drives.
+- **Hard to lose work.** Version history, a 30-day trash, conflict copies, daily backups to other drives that are checked regularly, and an app that opens even when the server is down.
 - **Plugins.** Sandboxed, permission-based, and yours to write or sell.
 
 See **[FEATURES.md](FEATURES.md)** for the full list.
@@ -55,13 +55,13 @@ In Windows PowerShell, run `$env:SCENEMARGIN_SITE = 'dist'; npm start` for the l
 
 Open the site straight away and choose a passphrase. Whoever visits first sets it, so don't leave a new server reachable by others before you do. If you forget it, run `node server/server.mjs reset-passphrase` and choose a new one. Scripts aren't touched.
 
-**Or skip the build:** download `scene-margin-1.0.0.zip` from [Releases](https://github.com/Silverfox0338/scene-margin/releases), unzip it, and run `node server.mjs` in that folder. Scripts are stored in its `data` folder.
+**Or skip the build:** download `scene-margin-1.1.0.zip` from [Releases](https://github.com/Silverfox0338/scene-margin/releases), unzip it, and run `node server.mjs` in that folder. Scripts are stored in its `data` folder.
 
 For development, `npm run dev` starts Vite without script storage, so drafts stay in that browser.
 
 ## Desktop app
 
-The desktop app runs Scene Margin in its own window, with no browser and no setup. It isn't released yet. To try it from the source, run:
+The desktop app runs Scene Margin in its own window, with no browser and no setup. Download the Windows installer, `scene-margin-1.1.0-win-x64.exe`, from [Releases](https://github.com/Silverfox0338/scene-margin/releases). To run it from the source instead:
 
 ```sh
 npm ci
@@ -74,6 +74,8 @@ On first launch it asks two things:
 - **Where to save your scripts.** Any folder, on this computer or an external drive. The default is `Documents/Scene Margin`.
 
 Either way, each script is saved as its own `.scenemargin.json` file in that folder, in the same format as a downloaded backup, so you can copy one to another computer and import it. A deleted script goes to the computer's own trash. In local server mode, the server keeps its data in a `Scene Margin server` folder beside the scripts.
+
+**Export → PDF** saves a PDF straight to a file, at the script's paper size and margins, without the print dialog.
 
 **Storage**, at the top of the scripts page, switches between the two and shows where your scripts are. **Change folder…** there copies your scripts to another folder or switches to one you used before. On macOS the same settings are also in the File menu. Plugins and preferences are kept by the app itself, not in the scripts folder.
 
@@ -108,6 +110,7 @@ node server/server.mjs --backup-dir /mnt/usb/scenemargin --backup-keep 30
 ```
 
 - Copies are checked after writing, and a drive that was away catches up when it returns.
+- At start and then every 7 days, the server opens every snapshot and copy and reads each script in it, as a restore would, and logs any that can't be restored. `--check-backups-days` changes how often, and 0 turns the checks off.
 - The server never creates a missing backup folder, so an unmounted drive can't fill the system disk. It logs the problem and retries hourly.
 - To restore, stop the server and put a copy in place of `data/scripts.db`.
 
@@ -121,6 +124,7 @@ node server/server.mjs --backup-dir /mnt/usb/scenemargin --backup-keep 30
 | `--allow-host` | `SCENEMARGIN_ALLOWED_HOSTS` (comma-separated) |
 | `--backup-dir` | `SCENEMARGIN_BACKUP_DIR` (comma-separated) |
 | `--backup-keep` | `SCENEMARGIN_BACKUP_KEEP` |
+| `--check-backups-days` | `SCENEMARGIN_CHECK_BACKUPS_DAYS` |
 
 ## Plugins
 

@@ -18,7 +18,7 @@ const { values: options, positionals } = parseArgs({
   options: {
     host: { type: 'string' }, port: { type: 'string' }, 'tls-cert': { type: 'string' }, 'tls-key': { type: 'string' },
     'redirect-port': { type: 'string' }, 'behind-proxy': { type: 'boolean' }, 'allow-host': { type: 'string', multiple: true },
-    'backup-dir': { type: 'string', multiple: true }, 'backup-keep': { type: 'string' },
+    'backup-dir': { type: 'string', multiple: true }, 'backup-keep': { type: 'string' }, 'check-backups-days': { type: 'string' },
   },
 })
 const optional = (option, variable) => options[option] ?? (process.env[variable] || undefined)
@@ -46,6 +46,8 @@ const settings = {
     .map(folder => folder.trim()).filter(Boolean).map(folder => resolve(folder)),
   // How many daily copies each backup folder keeps.
   backupKeep: Number(optional('backup-keep', 'SCENEMARGIN_BACKUP_KEEP') ?? 14),
+  // Days between checks that every snapshot and backup copy can be restored. 0 turns the checks off.
+  checkBackupsDays: Number(optional('check-backups-days', 'SCENEMARGIN_CHECK_BACKUPS_DAYS') ?? 7),
   // Set by the desktop app, which runs this server privately and passes each request on with this secret.
   desktopToken: process.env.SCENEMARGIN_DESKTOP_TOKEN || undefined,
 }
@@ -57,6 +59,7 @@ if (!settings.tlsCert !== !settings.tlsKey) refuseSettings('Give both a certific
 if (settings.redirectPort !== undefined && !settings.tlsCert) refuseSettings('--redirect-port sends visitors to HTTPS, so it needs --tls-cert and --tls-key.')
 if (settings.tlsCert && settings.behindProxy) refuseSettings('Use either --tls-cert or --behind-proxy. When a proxy handles HTTPS, leave the certificate to it.')
 if (!Number.isInteger(settings.backupKeep) || settings.backupKeep < 1) refuseSettings('--backup-keep is the number of daily copies to keep, so it needs a whole number of at least 1.')
+if (!Number.isFinite(settings.checkBackupsDays) || settings.checkBackupsDays < 0) refuseSettings('--check-backups-days is the number of days between backup checks, so it needs a number of at least 0 (0 turns them off).')
 if (optional('backup-keep', 'SCENEMARGIN_BACKUP_KEEP') !== undefined && !settings.backupFolders.length) refuseSettings('--backup-keep sets how many copies a backup folder keeps, so it needs --backup-dir.')
 const snapshotFolder = join(settings.data, 'snapshots')
 if (settings.backupFolders.includes(snapshotFolder)) refuseSettings('The backup folder must not be the snapshot folder. Choose a folder on other storage.')
@@ -345,11 +348,60 @@ async function backUp() {
   }
 }
 
+/* Backup checks: opening every snapshot and copy, as a restore would */
+
+/** Why a snapshot couldn't be restored from, or nothing when it can. */
+function restoreProblem(file) {
+  let copy
+  try {
+    copy = new DatabaseSync(file, { readOnly: true })
+    const health = copy.prepare('PRAGMA quick_check').all().map(row => Object.values(row)[0])
+    if (health.join() !== 'ok') return `the database is damaged (${health.slice(0, 3).join('; ')})`
+    if (!copy.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'drafts'").get()) return 'it has no scripts table'
+    for (const { id, body } of copy.prepare('SELECT id, body FROM drafts WHERE body IS NOT NULL').iterate()) {
+      let draft
+      try { draft = JSON.parse(body) } catch { return `script ${id} can't be read` }
+      if (typeof draft?.name !== 'string' || !(Array.isArray(draft.tabs) || Array.isArray(draft.blocks))) return `script ${id} is incomplete`
+    }
+  } catch (error) {
+    return error.message.replace(/\.$/, '')
+  } finally {
+    try { copy?.close() } catch { /* already closed */ }
+  }
+}
+
+let lastBackupCheck = 0
+/** Opens every snapshot and every backup copy and reads each script in it. Logs the result. */
+async function checkBackups() {
+  lastBackupCheck = Date.now()
+  let checked = 0
+  const problems = []
+  for (const folder of [snapshotFolder, ...settings.backupFolders]) {
+    const names = (await readdir(folder).catch(() => [])).filter(name => snapshotName.test(name)).sort()
+    for (const name of names) {
+      // Lets requests through between files.
+      await new Promise(resolve => setImmediate(resolve))
+      const problem = restoreProblem(join(folder, name))
+      checked++
+      if (problem) problems.push(`${join(folder, name)}: ${problem}`)
+    }
+  }
+  if (!checked) return
+  if (!problems.length) console.log(`Checked ${checked} backup${checked === 1 ? '' : 's'}. All can be restored.`)
+  else {
+    console.error(`Checked ${checked} backup${checked === 1 ? '' : 's'}. ${problems.length} can't be restored:`)
+    for (const problem of problems) console.error(`  ${problem}`)
+  }
+}
+
 function upkeep() {
   for (const task of [emptyTrash, snapshot]) {
     try { task() } catch (error) { console.error(`Upkeep failed (${task.name}):`, error.message) }
   }
-  backUp().catch(error => console.error('Upkeep failed (backUp):', error.message))
+  backUp().then(() => {
+    // Once at start, then every few days, after the day's copies are made.
+    if (settings.checkBackupsDays && Date.now() - lastBackupCheck >= settings.checkBackupsDays * day) return checkBackups()
+  }).catch(error => console.error('Upkeep failed (backUp):', error.message))
 }
 
 /* Requests */
@@ -465,8 +517,9 @@ async function api(request, path) {
 const types = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.woff': 'font/woff', '.wasm': 'application/wasm',
+  '.webmanifest': 'application/manifest+json',
 }
-const compressible = new Set(['.html', '.js', '.css', '.json', '.txt', '.svg', '.wasm'])
+const compressible = new Set(['.html', '.js', '.css', '.json', '.txt', '.svg', '.wasm', '.webmanifest'])
 const files = new Map()
 
 async function siteFile(path) {

@@ -32,20 +32,16 @@ The strongest candidates for the next releases, roughly in priority order.
 |---|---|
 | **Desktop app (Electron)** | In progress: it runs from the source with `npm run desktop`, offline or with a local server, saving scripts to a folder you choose. Still to do before a release: testing on macOS and Linux, and signed installers. Until it ships, Scene Margin is Windows-focused. |
 | **Docker deployment** | The easiest way for most people to try and run a self-hosted server. |
-| **Installable app and offline use** | Scripts already save in the browser first, but the app can't open while the server is down. |
-| **Direct PDF export** | A PDF file without going through the browser's print dialog. |
-| **Scheduled backup checks** | Regularly confirm that stored backups can still be restored. |
-| **Custom dictionaries** | So proofreading stops flagging invented names. |
-| **Typewriter scrolling** | Keep the line being typed at a fixed height on screen. |
+| **Direct PDF export in the browser** | The desktop app saves PDFs directly. In the browser, PDFs still go through the print dialog. |
 
 ## Proposed: production revisions
 
-These build on each other, so they would ship together, probably as the next feature release:
+The first three are built and waiting in `develop` for the next feature release (see the [changelog](CHANGELOG.md)):
 
-- Locked pages and scenes, with omitted scenes kept in place
-- Revision mode, with revision marks in the margin
-- Colored revision pages
-- Revision information in Final Draft import and export
+- Locked pages and scenes, with omitted scenes kept in place (built)
+- Revision mode, with revision marks in the margin (built)
+- Colored revision pages (built)
+- Revision information in Final Draft import and export. Still to do: it needs Final Draft files with revisions in them to test against.
 
 ## Proposed: later
 

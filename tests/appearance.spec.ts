@@ -83,7 +83,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.getByRole('button', { name: /^Untitled script/u }).click()
     const script = page.getByRole('textbox', { name: 'Script draft' })
     await script.click()
-    for (const color of ['Black', 'Slate', 'Red', 'Orange', 'Green', 'Teal', 'Blue', 'Purple']) {
+    for (const color of ['Black', 'Dark gray 4', 'Red berry', 'Dark red 1', 'Dark orange 2', 'Dark green 2', 'Dark cyan 1', 'Dark cornflower blue 2', 'Dark purple 1']) {
       await page.getByRole('button', { name: 'Text color', exact: true }).click()
       await page.getByRole('button', { name: color, exact: true }).click()
       await page.keyboard.insertText(`${color} text `)
@@ -93,7 +93,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.getByRole('button', { name: 'Writing tools', exact: true }).click()
     await page.getByRole('button', { name: 'Document tabs', exact: true }).click()
     const editor = await weakestText(page)
-    // The palette's green is 4.3:1 on white. Dark mode lightens it, so the usual 4.5 applies there.
+    // The palette's dark orange 2 is 4.3:1 on white. Dark mode lightens it, so the usual 4.5 applies there.
     expect(editor.ratio, editor.text).toBeGreaterThanOrEqual(colorScheme === 'dark' ? 4.5 : 4)
   })
 }

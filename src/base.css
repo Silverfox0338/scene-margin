@@ -141,3 +141,10 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .status-dot.drafted { --status: var(--video); }
 .status-dot.revise { --status: var(--warning); }
 .status-dot.done { --status: var(--success); }
+.proof-heading { margin: 18px 0 0; font-size: 13px; font-weight: 600; }
+.proof-note { margin: 4px 0 0; color: var(--muted); font-size: 12.5px; }
+.dictionary-add { display: flex; align-items: end; gap: 8px; }
+.dictionary-add .form-label { flex: 1; margin-top: 10px; }
+.dictionary-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 0; padding: 0; max-height: 180px; overflow-y: auto; list-style: none; }
+.dictionary-list li { display: flex; align-items: center; gap: 2px; padding: 2px 2px 2px 9px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; }
+.dictionary-list .icon-button { width: 24px; height: 24px; }

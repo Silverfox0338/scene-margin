@@ -1,5 +1,6 @@
 import { blockNames, isListKind, type Block, type DocumentTab, type Draft, type Kind } from './model'
 import { formatPage } from './page'
+import { hasRevisionMarks } from './revisions'
 
 /** What a file format will lose, said before the file is written. */
 export type ExportLoss = { id: string; text: string }
@@ -46,6 +47,14 @@ const kept: Kind[] = ['scene', 'act', 'action', 'character', 'dialogue', 'parent
 const comments = (count: number) => ({ id: 'comments', text: `${plural(count, 'comment')} will be left out.` })
 const links = (count: number) => ({ id: 'links', text: `${plural(count, 'link')} will keep ${count === 1 ? 'its' : 'their'} text but lose the web address.` })
 
+/** Revision marks, and with them colored pages, and the labels of locked pages, which these formats number in order. */
+function production(tabs: DocumentTab[], pages: boolean): ExportLoss[] {
+  return [
+    ...(hasRevisionMarks(tabs) ? [{ id: 'revisions', text: 'Revision marks and colored revision pages will be left out.' }] : []),
+    ...(pages && tabs.some(tab => tab.locked?.pages) ? [{ id: 'locked', text: 'Locked page numbers, such as 12A, will be left out. Pages will be numbered in order.' }] : []),
+  ]
+}
+
 /** Headings with a synopsis or a status. Final Draft keeps a synopsis only on what it writes as a scene heading. */
 function headingDetails(tabs: DocumentTab[]) {
   const headings = tabs.flatMap(tab => tab.blocks)
@@ -78,10 +87,11 @@ export function checkFinalDraft(draft: Draft, tabs: DocumentTab[]): ExportLoss[]
   const details = headingDetails(tabs)
   add('synopses', details.unplaced > 0 && `${plural(details.unplaced, 'synopsis', 'synopses')} on acts, shots or sections will be left out. Scene synopses are kept as scene summaries.`)
   add('statuses', details.statuses > 0 && `${plural(details.statuses, 'heading status', 'heading statuses')} will be left out, because Final Draft has no place for them.`)
+  losses.push(...production(tabs, true))
   return losses
 }
 
-/** Word keeps nearly everything. Comments, synopses and statuses have nowhere to go. */
+/** Word keeps nearly everything. Comments, synopses, statuses and revision marks have nowhere to go. */
 export function checkWord(_draft: Draft, tabs: DocumentTab[]): ExportLoss[] {
   const found = census(tabs)
   const losses: ExportLoss[] = []
@@ -90,6 +100,7 @@ export function checkWord(_draft: Draft, tabs: DocumentTab[]): ExportLoss[] {
   if (details.synopses || details.statuses) losses.push({ id: 'synopses', text: `${nameList([
     ...(details.synopses ? [plural(details.synopses, 'synopsis', 'synopses')] : []), ...(details.statuses ? [plural(details.statuses, 'heading status', 'heading statuses')] : []),
   ])} will be left out.` })
+  losses.push(...production(tabs, true))
   return losses
 }
 
@@ -105,5 +116,6 @@ export function checkPlainText(draft: Draft, tabs: DocumentTab[]): ExportLoss[] 
   if (details.synopses || details.statuses) losses.push({ id: 'synopses', text: `${nameList([
     ...(details.synopses ? [plural(details.synopses, 'synopsis', 'synopses')] : []), ...(details.statuses ? [plural(details.statuses, 'heading status', 'heading statuses')] : []),
   ])} will be left out.` })
+  losses.push(...production(tabs, false))
   return losses
 }

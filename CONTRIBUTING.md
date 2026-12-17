@@ -53,6 +53,16 @@ Also:
 - Don't name or describe your plugin in a way that suggests the Scene Margin project made or endorses it.
 - A paid plugin may be offered on a hosted instance if it's optional and the instance works fully without it. It may improve on or offer alternatives to built-in features, but a host may not remove, limit or charge for any feature Scene Margin already has (section 7.2).
 
+## Branches
+
+Scene Margin uses Gitflow:
+
+- `main` holds released versions only. Each release is tagged there.
+- `develop` is where finished work comes together before a release.
+- `feature/<name>` branches start from `develop` and go back into it through a pull request. Base your pull requests on `develop`.
+- `release/<version>` branches start from `develop` to prepare a release, and go into both `main` and `develop`.
+- `hotfix/<version>` branches start from `main` to fix a released version, and go into both `main` and `develop`.
+
 ## Before you send a pull request
 
 ```sh

@@ -1,36 +1,44 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { EditorContent, useEditorState, type Editor } from '@tiptap/react'
 import { FileText, X } from 'lucide-react'
 import { orderedTabs } from './documentTabs'
 import { useScriptEditor } from './editor'
 import { EditorMenu } from './EditorMenu'
 import type { ExtraWords } from './autocomplete'
-import type { Block, DocumentTab, Draft } from './model'
+import { tabTemplate, type Block, type DocumentTab, type Draft } from './model'
 import { pageGap, pixels, type PageSetup } from './page'
 import type { LayoutOptions } from './pageLayout'
-import { PageSheets, pagesHeight, pageStyle, TitleSheet, usePages } from './PageView'
+import { PageSheets, pagesHeight, pageStyle, tabLayout, TitleSheet, usePages, type PageList } from './PageView'
 import { Rulers } from './Ruler'
+import { useTypewriter } from './typewriter'
 
 /** What the toolbar, menus and status bar need to know about a pane. */
-export type PaneReport = { editor: Editor; starts: number[] }
+export type PaneReport = { editor: Editor; starts: number[]; pages: PageList }
 
 /** One open document tab with its own editor, scroll position and undo history. */
-export function ScriptPane({ draft, tab, slot, active, beside, options, paged, rulers, narrow, zoom, notice, words, onReport, onActivate, onChoose, onClose, onEdit, onPage, onTitle }: {
+export function ScriptPane({ draft, tab, slot, active, beside, options, paged, rulers, narrow, zoom, notice, words, typewriter, onReport, onActivate, onChoose, onClose, onEdit, onPage, onTitle }: {
   draft: Draft; tab: DocumentTab; slot: 0 | 1; active: boolean;
   /** The tab in the other pane, when two are open. */
   beside?: DocumentTab;
-  options: LayoutOptions; paged: boolean; rulers: boolean; narrow: boolean; zoom: number; notice?: ReactNode; words: ExtraWords;
+  options: LayoutOptions; paged: boolean; rulers: boolean; narrow: boolean; zoom: number; notice?: ReactNode; words: ExtraWords; typewriter: boolean;
   onReport: (slot: 0 | 1, report?: PaneReport) => void; onActivate: () => void; onChoose: (id: string) => void; onClose: () => void;
   onEdit: (tabId: string, blocks: Block[]) => void; onPage: (page: PageSetup) => void; onTitle: () => void;
 }) {
-  const { page, format } = options
-  const editor = useScriptEditor(draft.template, tab, draft.tabs, onEdit, active, words)
+  // A tab with its own format is laid out and written in that format. Writer gives the pane a new editor when it changes.
+  const template = tabTemplate(draft, tab)
+  const { page } = options
+  const format = template.format
+  const scenesLocked = !!tab.locked?.scenes, lockedPages = tab.locked?.pages
+  options = useMemo(() => tabLayout(draft, { ...tab, format, locked: { scenes: scenesLocked, pages: lockedPages } }, options), [options, format, scenesLocked, lockedPages])
+  const editor = useScriptEditor(template, tab, draft.tabs, onEdit, active, words, draft.dictionary, draft.revisions)
   const position = useEditorState({ editor, selector: ({ editor }) => editor?.state.selection.from }) ?? 0
-  const starts = usePages(editor, tab.id, options, paged)
+  const pages = usePages(editor, tab.id, options, paged)
+  const { starts } = pages
   const scroller = useRef<HTMLElement>(null)
   const [space, setSpace] = useState(window.innerWidth)
+  useTypewriter(editor, scroller, typewriter)
 
-  useLayoutEffect(() => { if (editor) onReport(slot, { editor, starts }) }, [editor, starts, slot, onReport])
+  useLayoutEffect(() => { if (editor) onReport(slot, { editor, starts, pages }) }, [editor, pages, slot, onReport])
   useLayoutEffect(() => () => onReport(slot), [slot, onReport])
   useLayoutEffect(() => {
     if (!scroller.current) return
@@ -63,10 +71,12 @@ export function ScriptPane({ draft, tab, slot, active, beside, options, paged, r
         <article className={`manuscript format-${format}`} style={paged ? { minHeight: pagesHeight(page, count) } : undefined} onClick={event => {
           if (event.target === event.currentTarget) editor?.commands.focus()
         }}>
-          {paged && <PageSheets page={page} count={count} />}
+          {paged && <PageSheets page={page} pages={pages} revisions={draft.revisions} />}
           <EditorContent editor={editor} />
         </article>
       </div>
+      {/* Room below the last line, so it too can reach the typewriter line. */}
+      {typewriter && <div className="typewriter-space" aria-hidden="true" />}
     </section>
   </section>
 }

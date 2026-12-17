@@ -114,6 +114,8 @@
 .panel-tabs .drawer-close { flex: none; margin-inline-start: auto; }
 /* On narrow phones the tabs scroll by themselves, so the close button always stays in view. */
 .panel-tab-list { display: flex; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+/* Room past the last tab, since scrolling stops at a whole pixel and tabs can end part way through one. */
+.panel-tab-list::after { flex: none; width: 2px; content: ""; }
 .panel-tab-list::-webkit-scrollbar { display: none; }
 .panel-tab-list button { flex: none; }
 .tools-body { padding: 10px; }
@@ -337,3 +339,12 @@
 .version-preview { max-height: 55vh; padding: 24px; overflow: auto; border: 1px solid var(--paper-line); border-radius: 6px; background: var(--paper); color: var(--paper-ink); }
 .version-preview section + section { margin-top: 32px; }
 .version-preview h3 { margin-bottom: 14px; font-size: 13px; }
+.typewriter-space { height: 55vh; }
+.menu-popover:has(.color-swatches) { min-width: 0; }
+.color-swatches { display: grid; grid-template-columns: repeat(10, 20px); gap: 2px; padding: 4px 9px 6px; }
+.menu-popover .color-swatches button { display: grid; place-items: center; width: 20px; min-height: 20px; padding: 0; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12); }
+.menu-popover .color-swatches button:hover { outline: 2px solid var(--line-strong); outline-offset: 1px; }
+.menu-popover .color-swatches button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.menu-popover .color-swatches button > svg { color: inherit; }
+.menu-popover .color-swatches button:nth-child(n+11):nth-child(-n+30) { margin-top: 6px; }
+[data-theme="dark"] .menu-popover .color-swatches button { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.2); }

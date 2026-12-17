@@ -23,6 +23,8 @@ export const listKinds = ['bullet', 'numbered', 'checklist'] as const
 export type TextSpan = {
   from: number; to: number; formats: TextFormat[]; color?: string; highlightColor?: string;
   font?: FontFamily; size?: number; href?: string; commentIds?: string[];
+  /** The revision set this text was added in. */
+  revision?: string;
 }
 export type ParagraphFormatting = {
   alignment?: Alignment; indent?: number; paragraphStyle?: ParagraphStyle; lineHeight?: number; spaceAfter?: number;
@@ -32,8 +34,21 @@ export type EmbeddedImage = { src: string; alt: string }
  * sceneNumber is a number the writer fixed, such as 12A. Scene headings without one are numbered automatically.
  * synopsis and status belong to outline headings: a short summary of what happens, and how far along the part is.
  */
-export type Block = ParagraphFormatting & { kind: Kind; text: string; spans?: TextSpan[]; checked?: boolean; sceneNumber?: string;
-  synopsis?: string; status?: SceneStatus; image?: EmbeddedImage; table?: ScriptTable; dual?: DualDialogue }
+export type Block = ParagraphFormatting & PageLock & { kind: Kind; text: string; spans?: TextSpan[]; checked?: boolean; sceneNumber?: string;
+  synopsis?: string; status?: SceneStatus; image?: EmbeddedImage; table?: ScriptTable; dual?: DualDialogue;
+  /** The latest revision set that changed this block without adding text, such as a deletion or a new element type. */
+  revision?: string }
+/**
+ * A locked page that starts in this block: its label, such as 12 or 12A, and how far into the block's text it starts.
+ * Only blocks of a tab whose pages are locked carry one.
+ */
+export type PageLock = { pageLock?: string; pageLockAt?: number }
+/** A round of changes to a script in production, printed on its own color of paper. */
+export type RevisionSet = { id: string; name: string; color: string; date: string }
+/** The revision sets of a project in order, the one changes are marked with, and whether they are being marked now. */
+export type Revisions = { sets: RevisionSet[]; current?: string; marking?: boolean }
+/** Locked scene numbers and pages of one tab. pages lists every page label at the time they were locked. */
+export type TabLocks = { scenes?: boolean; pages?: string[] }
 export type SceneStatus = 'outlined' | 'drafted' | 'revise' | 'done'
 /** Two speeches spoken at the same time, printed side by side: the left one first. */
 export type DualDialogue = [Block[], Block[]]
@@ -45,9 +60,15 @@ export type Format = 'film' | 'tv' | 'stage' | 'podcast' | 'video' | 'game' | 'f
 export type Template = {
   id: string; format: Format; name: string; description: string; kinds: Kind[]; blocks: Block[]
 }
-export type DocumentTab = { id: string; name: string; parentId: string | null; blocks: Block[]; comments?: ScriptComment[] }
+export type DocumentTab = { id: string; name: string; parentId: string | null; blocks: Block[]; comments?: ScriptComment[];
+  /** A format for this tab alone, such as a podcast episode in a film project. Without it, the tab uses the project's. */
+  format?: Format;
+  locked?: TabLocks }
 export type Draft = { id: string; name: string; template: Template; tabs: DocumentTab[]; updatedAt: number; revision?: string;
-  page?: PageSetup; titlePage?: TitlePage; sceneNumbers?: boolean }
+  page?: PageSetup; titlePage?: TitlePage; sceneNumbers?: boolean;
+  /** Words spell check should accept in this script, such as invented names. */
+  dictionary?: string[];
+  revisions?: Revisions }
 export type LegacyDraft = Omit<Draft, 'tabs'> & { blocks: Block[] }
 
 export const formats: Format[] = ['film', 'tv', 'stage', 'podcast', 'video', 'game', 'freeform']
@@ -98,6 +119,49 @@ export const templates: Template[] = [
     kinds: ['action', 'line', 'title', 'section', 'bullet', 'numbered', 'scene', 'direction'], blocks: [{ kind: 'action', text: '' }],
   },
 ]
+
+/** The format and element types a tab is written in: its own format if it has one, or the project's. */
+export function tabTemplate(draft: Pick<Draft, 'template'>, tab: Pick<DocumentTab, 'format'>): Template {
+  if (!tab.format || tab.format === draft.template.format) return draft.template
+  return templates.find(template => template.format === tab.format) ?? draft.template
+}
+
+/** For each element type, the types that play the same part in other formats, closest first. */
+const counterparts: Partial<Record<Kind, Kind[]>> = {
+  scene: ['scene', 'segment', 'shot', 'section'], segment: ['segment', 'scene', 'shot', 'section'], shot: ['shot', 'scene', 'segment', 'section'],
+  act: ['act', 'section', 'title', 'segment', 'scene'], section: ['section', 'act', 'segment', 'scene', 'shot'], title: ['title', 'act', 'section', 'segment', 'scene'],
+  character: ['character', 'speaker'], speaker: ['speaker', 'character'],
+  dialogue: ['dialogue', 'voiceover', 'line'], voiceover: ['voiceover', 'dialogue', 'line'], line: ['line', 'dialogue', 'voiceover'],
+  action: ['action', 'direction'], direction: ['direction', 'action'], parenthetical: ['parenthetical', 'direction'],
+  transition: ['transition'], audio: ['audio'], screen: ['screen'], choice: ['choice'], outcome: ['outcome'],
+}
+
+/** The element type that does the same job in a format with these types, or its ordinary paragraph. */
+export function convertKind(kind: Kind, kinds: Kind[]): Kind {
+  if (kinds.includes(kind) || isListKind(kind) || embedKinds.includes(kind)) return kind
+  return counterparts[kind]?.find(item => kinds.includes(item)) ?? plainKind(kinds)
+}
+
+/**
+ * Moves blocks into a format with these element types, each becoming its nearest match. Details only some types
+ * can carry, such as a scene number, stay where the new type allows them. Dual dialogue splits into one speech after
+ * the other where the format has no speakers.
+ */
+export function convertBlocks(blocks: Block[], kinds: Kind[]): Block[] {
+  const speaks = speechKinds.every(kind => kinds.includes(kind))
+  return blocks.flatMap((block): Block[] => {
+    if (block.dual) {
+      const sides = block.dual.map(side => convertBlocks(side, kinds))
+      return speaks ? [{ ...block, dual: [sides[0], sides[1]] }] : [...sides[0], ...sides[1]]
+    }
+    if (block.table) return [{ ...block, table: { ...block.table, rows: block.table.rows.map(row => row.map(cell => ({ ...cell, blocks: convertBlocks(cell.blocks, kinds) }))) } }]
+    const kind = convertKind(block.kind, kinds)
+    if (kind === block.kind) return [block]
+    const { sceneNumber, synopsis, status, ...rest } = block
+    return [{ ...rest, kind, ...(kind === 'scene' && sceneNumber ? { sceneNumber } : {}),
+      ...(outlineKinds.includes(kind) ? { ...(synopsis ? { synopsis } : {}), ...(status ? { status } : {}) } : {}) }]
+  })
+}
 
 /** The ordinary paragraph of a format. */
 export const plainKind = (kinds: Kind[]): Kind => kinds.includes('action') ? 'action' : kinds.includes('direction') ? 'direction' : kinds[0]
@@ -174,6 +238,10 @@ export function safeLink(value: unknown): string | undefined {
   } catch { return undefined }
 }
 
+export function isRevisionId(value: unknown): value is string {
+  return typeof value === 'string' && /^id-[a-f0-9]{24}$/.test(value)
+}
+
 export function isCommentId(value: unknown): value is string {
   return typeof value === 'string' && /^id-[a-f0-9]{24}$/.test(value)
 }
@@ -212,7 +280,7 @@ export function normalizeColor(value: unknown): string | undefined {
 function parseSpans(value: unknown, textLength: number): TextSpan[] {
   let end = 0
   return list(value, textLength, 'formatting spans').map(entry => {
-    const { from, to, formats, color, highlightColor, font, size, href, commentIds } = object(entry)
+    const { from, to, formats, color, highlightColor, font, size, href, commentIds, revision } = object(entry)
     if (typeof from !== 'number' || typeof to !== 'number' || !Number.isInteger(from) || !Number.isInteger(to) || from < end || to <= from || to > textLength) {
       throw new Error('A formatting span is outside its script text.')
     }
@@ -226,11 +294,13 @@ function parseSpans(value: unknown, textLength: number): TextSpan[] {
       if (!isCommentId(id)) throw new Error('A comment anchor could not be read.')
       return id
     }))]
-    if ((!valid.length && !ink && !font && !size && !link && !comments.length) || valid.length !== styles.length || (color !== undefined && !ink)
+    if (revision !== undefined && !isRevisionId(revision)) throw new Error('A revision mark could not be read.')
+    if ((!valid.length && !ink && !font && !size && !link && !comments.length && !revision) || valid.length !== styles.length || (color !== undefined && !ink)
       || (highlightColor !== undefined && (!highlight || !valid.includes('highlight')))) throw new Error('A formatting span has an unsupported style.')
     if ((font !== undefined && !isFontFamily(font)) || (size !== undefined && !within(size, 6, 96)) || (href !== undefined && !link)) throw new Error('A formatting span has an unsupported font or link.')
     return { from, to, formats: valid, ...(ink ? { color: ink } : {}), ...(highlight ? { highlightColor: highlight } : {}),
-      ...(isFontFamily(font) ? { font } : {}), ...(within(size, 6, 96) ? { size } : {}), ...(link ? { href: link } : {}), ...(comments.length ? { commentIds: comments } : {}) }
+      ...(isFontFamily(font) ? { font } : {}), ...(within(size, 6, 96) ? { size } : {}), ...(link ? { href: link } : {}), ...(comments.length ? { commentIds: comments } : {}),
+      ...(isRevisionId(revision) ? { revision } : {}) }
   })
 }
 
@@ -255,12 +325,16 @@ function parseTable(value: unknown, kinds: Kind[]): ScriptTable {
 
 export function parseBlocks(value: unknown, kinds: Kind[], max = 20_000, embeds = true): Block[] {
   return list(value, max, 'script blocks').map(entry => {
-    const { kind, text, spans, alignment, indent, paragraphStyle, lineHeight, spaceAfter, checked, sceneNumber, synopsis, status, image, table, dual } = object(entry)
+    const { kind, text, spans, alignment, indent, paragraphStyle, lineHeight, spaceAfter, checked, sceneNumber, synopsis, status, image, table, dual, revision, pageLock, pageLockAt } = object(entry)
     if (!isKind(kind) || (!kinds.includes(kind) && !isListKind(kind) && !(embeds && embedKinds.includes(kind)))) throw new Error('A script block has an unsupported type.')
     const content = string(text, 250_000, 'block text', true)
-    if (kind === 'image') return { kind, text: '', image: parseImage(image) }
-    if (kind === 'table') return { kind, text: '', table: parseTable(table, kinds) }
-    if (kind === 'dual') return { kind, text: '', dual: parseDual(dual, kinds) }
+    if ((revision !== undefined && !isRevisionId(revision)) || (pageLock !== undefined && (!cleanSceneNumber(pageLock) || !embeds))
+      || (pageLockAt !== undefined && (pageLock === undefined || !Number.isInteger(pageLockAt) || !within(pageLockAt, 0, 250_000)))) throw new Error('A revision mark or page lock could not be read.')
+    const production = { ...(isRevisionId(revision) ? { revision } : {}), ...(pageLock !== undefined ? { pageLock: cleanSceneNumber(pageLock) } : {}),
+      ...(pageLock !== undefined && pageLockAt ? { pageLockAt: pageLockAt as number } : {}) }
+    if (kind === 'image') return { kind, text: '', image: parseImage(image), ...production }
+    if (kind === 'table') return { kind, text: '', table: parseTable(table, kinds), ...production }
+    if (kind === 'dual') return { kind, text: '', dual: parseDual(dual, kinds), ...production }
     if (alignment !== undefined && !isAlignment(alignment)) throw new Error('A script block has an unsupported alignment.')
     if ((indent !== undefined && !within(indent, 0, 160)) || (lineHeight !== undefined && !within(lineHeight, 1, 3))
       || (spaceAfter !== undefined && !within(spaceAfter, 0, 48)) || (paragraphStyle !== undefined && !isParagraphStyle(paragraphStyle))
@@ -274,7 +348,7 @@ export function parseBlocks(value: unknown, kinds: Kind[], max = 20_000, embeds 
       ...(isParagraphStyle(paragraphStyle) ? { paragraphStyle } : {}), ...(within(lineHeight, 1, 3) ? { lineHeight } : {}),
       ...(within(spaceAfter, 0, 48) ? { spaceAfter } : {}), ...(kind === 'checklist' && checked ? { checked: true } : {}),
       ...(sceneNumber !== undefined ? { sceneNumber: cleanSceneNumber(sceneNumber) } : {}),
-      ...(summary ? { synopsis: summary } : {}), ...(isSceneStatus(status) ? { status } : {}) }
+      ...(summary ? { synopsis: summary } : {}), ...(isSceneStatus(status) ? { status } : {}), ...production }
   })
 }
 
