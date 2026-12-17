@@ -3,7 +3,7 @@ import { cleanWord, dictionaryLimit } from './dictionary'
 import { flushSync } from 'react-dom'
 import { useEditorState } from '@tiptap/react'
 import type { Node as PMNode } from '@tiptap/pm/model'
-import { History, Info, AlignCenter, AlignJustify, AlignLeft, AlignRight, ArrowDownToLine, ArrowDownRight, AudioLines, Bold, Braces, Captions, Check, ChevronDown, CircleAlert, Clapperboard, FileDown, Columns2, Command as CommandIcon, FilePenLine, FileText, Film, FolderOpen, Hash, Highlighter, ImagePlus, Italic, Keyboard, ListChecks, Maximize, MessageSquare, Minimize, FileType, NotebookPen, PanelLeft, PanelRight, Plus, Printer, Puzzle, Redo2, Ruler, Search, Strikethrough, Table, Underline, Undo2, UserRound, Variable, Waypoints, X } from 'lucide-react'
+import { History, Info, AlignCenter, AlignJustify, AlignLeft, AlignRight, ArrowDownToLine, ArrowDownRight, AudioLines, Bold, Braces, Captions, Check, ChevronDown, CircleAlert, Clapperboard, FileDown, Columns2, Command as CommandIcon, FilePenLine, FileText, Film, FolderOpen, Hash, Highlighter, ImagePlus, Italic, Keyboard, ListChecks, Maximize, MessageSquare, Minimize, FileType, NotebookPen, PanelLeft, PanelRight, Plus, Printer, Puzzle, Redo2, Ruler, Search, Strikethrough, Table, Underline, Undo2, UserRound, Variable, Waypoints, X, Play } from 'lucide-react'
 import type { ExtraWords } from './autocomplete'
 import { Dialog, FormatIcon } from './dialogs'
 import { checkFinalDraft, checkPlainText, checkWord, type ExportLoss } from './exportCheck'
@@ -12,6 +12,7 @@ import { choiceTarget, editorBlocks, goToTarget, hasFixedScenes, insertBlocks, j
 import { ChoiceLinkDialog, type SceneOption } from './ChoiceLink'
 import { sceneTitle, writeLinks } from './branches'
 import { VariablesDialog } from './VariablesDialog'
+import { PlaytestPanel } from './PlaytestPanel'
 import { variableUses } from './variables'
 import { sectionEnd } from './sceneMove'
 import { HeadingDetails } from './HeadingDetails'
@@ -72,8 +73,8 @@ const alignmentControls = {
 }
 
 type Nav = { onNew: () => void; onProjects: () => void; onPlugins: () => void; onSignIn: () => void }
-type PanelView = 'elements' | 'page' | 'comments' | 'history' | 'plugins'
-const panelViews: Record<PanelView, string> = { elements: 'Elements', page: 'Page', comments: 'Comments', history: 'History', plugins: 'Plugins' }
+type PanelView = 'elements' | 'page' | 'comments' | 'history' | 'plugins' | 'playtest'
+const panelViews: Record<PanelView, string> = { elements: 'Elements', page: 'Page', comments: 'Comments', history: 'History', plugins: 'Plugins', playtest: 'Playtest' }
 const isNarrow = () => window.matchMedia('(max-width: 880px)').matches
 
 function DocumentTitle({ name, onRename }: { name: string; onRename: (name: string) => void }) {
@@ -160,6 +161,8 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
   const { kinds, format } = template
   /** Scripts with character names and dialogue can put two speeches side by side. */
   const speaks = kinds.includes('character') && kinds.includes('dialogue')
+  /** Scripts with choices can be played. */
+  const plays = kinds.includes('choice')
   /** Scripts with character or speaker cues can rename who speaks. */
   const hasCues = kinds.some(item => cueKinds.includes(item))
   const comments = tab.comments ?? []
@@ -482,6 +485,7 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
             { label: outlineOpen ? 'Hide tabs and outline' : 'Show tabs and outline', icon: <PanelLeft size={16} />, run: toggleOutline },
             { label: panelOpen ? 'Hide writing tools' : 'Show writing tools', icon: <PanelRight size={16} />, run: () => togglePanel() },
             { label: 'Comments', icon: <MessageSquare size={16} />, run: () => togglePanel('comments') },
+            ...(plays ? [{ label: 'Playtest', icon: <Play size={16} />, run: () => openPanel('playtest') }] : []),
             { label: 'Two tabs side by side', icon: <Columns2 size={16} />, checked: !!other, run: toggleSplit },
             { label: 'Focus mode', icon: <Maximize size={16} />, run: toggleFocus },
             { label: 'Pages', checked: paged, separated: true, run: () => setAppearance({ view: 'pages' }) },
@@ -549,7 +553,7 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
       </Fragment>)}
     </main>
     {panelOpen && <aside className="tools-panel" aria-label={view === 'comments' ? 'Comments' : 'Writing tools'}>
-      <div className="panel-tabs"><div className="panel-tab-list" ref={tabList}>{(Object.keys(panelViews) as PanelView[]).map(item => <button key={item} className={view === item ? 'selected' : ''} aria-pressed={view === item} onClick={() => setView(item)}>{panelViews[item]}</button>)}</div>
+      <div className="panel-tabs"><div className="panel-tab-list" ref={tabList}>{(Object.keys(panelViews) as PanelView[]).filter(item => item !== 'playtest' || plays).map(item => <button key={item} className={view === item ? 'selected' : ''} aria-pressed={view === item} onClick={() => setView(item)}>{panelViews[item]}</button>)}</div>
         <button className="icon-button drawer-close" aria-label="Close writing tools" onClick={() => setPanelOpen(false)}><X size={17} /></button></div>
       {view === 'elements' ? <div className="tools-body">
         <div className="element-list">{kinds.map((item, index) => {
@@ -568,6 +572,8 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
         }}
         onResolve={id => onComments(tab.id, comments.map(comment => comment.id === id ? { ...comment, resolved: !comment.resolved } : comment))}
         onRemove={id => { if (editor) onComments(tab.id, comments.filter(comment => comment.id !== id), removeCommentAnchor(editor, id)) }} />
+      : view === 'playtest' && plays ? <PlaytestPanel blocks={tab.blocks} variables={draft.variables} cursor={editorState?.index ?? 0} onJump={jump} />
+      : view === 'playtest' ? <p className="panel-note tools-body">Playtest works in game narrative tabs.</p>
       : <PluginToolsPanel tools={tools} kinds={kinds} onManage={() => show(nav.onPlugins)} onJump={jump} onSnippet={snippet => { if (editor) { insertBlocks(editor, snippet.blocks); closeOnPhone() } }} />}
     </aside>}
     {about && <AboutDialog onClose={() => setAbout(false)} />}

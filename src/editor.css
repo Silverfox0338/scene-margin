@@ -352,3 +352,34 @@
 .version-preview section + section { margin-top: 32px; }
 .version-preview h3 { margin-bottom: 14px; font-size: 13px; }
 .typewriter-space { height: 55vh; }
+
+/* Playtest: the story so far, the scene being played, and the variables. */
+.playtest { display: flex; flex-direction: column; gap: 12px; }
+.playtest-start, .playtest-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.playtest-log { display: grid; gap: 4px; max-height: 38vh; margin: 0; padding: 0; overflow-y: auto; color: var(--muted); font-size: 12px; line-height: 1.45; list-style: none; }
+.playtest-log:empty { display: none; }
+.playtest-log .playtest-scene { margin-top: 6px; color: var(--ink); font-weight: 650; }
+.playtest-log .playtest-chose { color: var(--accent-ink); }
+.playtest-log .playtest-chose::before { content: '\25B8\00a0'; }
+.playtest-log .playtest-change { font-variant-numeric: tabular-nums; }
+.playtest-log .playtest-skipped { color: var(--danger); }
+.playtest-log .kind-character, .playtest-scene .kind-character { margin-bottom: -2px; font-weight: 650; }
+section.playtest-scene { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--chrome); font-size: 13px; line-height: 1.5; }
+section.playtest-scene h3 { margin: 0; font-size: 13px; }
+.playtest-heading { padding: 0; border: 0; background: none; color: var(--ink); font-weight: 700; text-align: start; cursor: pointer; }
+.playtest-heading:hover { text-decoration: underline; }
+section.playtest-scene p { margin: 0; }
+.playtest-choices { display: grid; gap: 6px; margin: 4px 0 0; padding: 0; list-style: none; }
+.playtest-choices .button { width: 100%; min-height: 34px; padding: 6px 10px; justify-content: flex-start; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); color: var(--ink); text-align: start; white-space: normal; }
+.playtest-choices .button:hover { border-color: var(--accent); background: var(--selected); color: var(--accent-ink); }
+.playtest-choices .hidden-choice { display: grid; gap: 2px; border-style: dashed; opacity: .75; }
+.playtest-choices .hidden-choice small { color: var(--muted); font-size: 11px; }
+.playtest-end { color: var(--muted); font-style: italic; }
+.playtest-toggle { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+.playtest-values h3 { margin: 0 0 4px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.playtest-values dl { display: grid; gap: 6px; margin: 8px 0 0; }
+.playtest-values dl > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 8px; }
+.playtest-values dt { overflow: hidden; font-family: ui-monospace, monospace; font-size: 12px; text-overflow: ellipsis; }
+.playtest-values dd { margin: 0; }
+.playtest-values :is(input, select) { width: 100%; min-height: 30px; padding: 3px 8px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--chrome); color: var(--ink); font-size: 12px; }
+.playtest-values input[aria-invalid="true"] { border-color: var(--danger); }
