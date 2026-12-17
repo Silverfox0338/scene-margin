@@ -4,6 +4,10 @@ All notable changes to Scene Margin are listed here. Versions follow [semantic v
 
 ## Unreleased
 
+- **Production revisions.** A new **Revisions** menu and panel. **Revision mode** marks new and changed lines with an asterisk in the right margin, in the current revision set. Sets follow the usual color order (Blue, Pink, Yellow, Green, Goldenrod and on), and each one has a name, a date and a paper color you can change. A page with changes is tinted on screen and prints on the color of its latest revision, with the revision's name and date in the header. **Print Pink Revision pages** (or whichever is current) prints only the pages changed in that revision. **Clear revision marks** starts clean.
+- **Locked scenes.** **Lock scene numbers** fixes every scene's number. New scenes then take letters, after the last scene too (40A), and a deleted scene stays in place as OMITTED under its number. **Omit scene** does that in one step. Unlocking keeps the numbers until **Renumber scenes**.
+- **Locked pages.** **Lock pages** fixes where every page starts. A page that grows runs onto A pages (12A, 12B), one that shrinks stays short, and a page whose opening lines are deleted joins the page before it (12-13). The page labels show on screen, in print and in the status bar.
+
 - **Color palette.** Text color and highlight color now open a grid of 80 colors: a row of grays, a row of bright colors, and three lighter and three darker shades of each. The current color is ticked, and the arrow keys move around the grid.
 - **A format per tab.** Right-click a tab and choose **Format…** to write that tab alone in another format. Its elements convert to their nearest match, and it's laid out, printed and exported in that format.
 - **Tab menu fix.** A tab's options menu is no longer cut off by the narrow tabs panel, and right-clicking a tab opens it.

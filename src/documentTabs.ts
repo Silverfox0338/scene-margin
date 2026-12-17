@@ -1,3 +1,4 @@
+import { parseLocks } from './revisions'
 import { formats, list, newId, object, parseBlocks, parseComments, projectImageLimit, string, tabTemplate, type DocumentTab, type Format, type Template } from './model'
 
 export const tabLimit = 100
@@ -20,6 +21,7 @@ export function parseTabs(value: unknown, template: Template): DocumentTab[] {
       blocks: blocks.length ? blocks : [{ kind: own.kinds[0], text: '' }],
       ...(own !== template ? { format } : {}),
       ...(raw.comments === undefined ? {} : { comments: parseComments(raw.comments) }),
+      ...(parseLocks(raw.locked) ? { locked: parseLocks(raw.locked) } : {}),
     }
   })
   if (!tabs.length || new Set(tabs.map(tab => tab.id)).size !== tabs.length) throw new Error('A project needs at least one tab with a unique ID.')

@@ -287,7 +287,7 @@ function writeParagraph(type: string, block: Pick<Block, 'text' | 'spans' | 'ali
 export function exportFinalDraft(draft: Draft, tabs: DocumentTab[]) {
   let item = 0
   const blocks = tabs.flatMap(tab => tab.blocks)
-  const labels = draft.sceneNumbers ? sceneLabels(blocks) : new Map<number, string>()
+  const labels = draft.sceneNumbers ? sceneLabels(blocks, tabs.every(tab => tab.locked?.scenes)) : new Map<number, string>()
   // Where each comment's anchored text sits, counted the way readNotes counts it.
   let offset = 0
   const anchors = new Map<string, [number, number]>()

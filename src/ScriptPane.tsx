@@ -8,12 +8,12 @@ import type { ExtraWords } from './autocomplete'
 import { tabTemplate, type Block, type DocumentTab, type Draft } from './model'
 import { pageGap, pixels, type PageSetup } from './page'
 import type { LayoutOptions } from './pageLayout'
-import { PageSheets, pagesHeight, pageStyle, TitleSheet, usePages } from './PageView'
+import { PageSheets, pagesHeight, pageStyle, tabLayout, TitleSheet, usePages, type PageList } from './PageView'
 import { Rulers } from './Ruler'
 import { useTypewriter } from './typewriter'
 
 /** What the toolbar, menus and status bar need to know about a pane. */
-export type PaneReport = { editor: Editor; starts: number[] }
+export type PaneReport = { editor: Editor; starts: number[]; pages: PageList }
 
 /** One open document tab with its own editor, scroll position and undo history. */
 export function ScriptPane({ draft, tab, slot, active, beside, options, paged, rulers, narrow, zoom, notice, words, typewriter, onReport, onActivate, onChoose, onClose, onEdit, onPage, onTitle }: {
@@ -28,15 +28,17 @@ export function ScriptPane({ draft, tab, slot, active, beside, options, paged, r
   const template = tabTemplate(draft, tab)
   const { page } = options
   const format = template.format
-  options = useMemo(() => ({ ...options, format }), [options, format])
-  const editor = useScriptEditor(template, tab, draft.tabs, onEdit, active, words, draft.dictionary)
+  const scenesLocked = !!tab.locked?.scenes, lockedPages = tab.locked?.pages
+  options = useMemo(() => tabLayout(draft, { ...tab, format, locked: { scenes: scenesLocked, pages: lockedPages } }, options), [options, format, scenesLocked, lockedPages])
+  const editor = useScriptEditor(template, tab, draft.tabs, onEdit, active, words, draft.dictionary, draft.revisions)
   const position = useEditorState({ editor, selector: ({ editor }) => editor?.state.selection.from }) ?? 0
-  const starts = usePages(editor, tab.id, options, paged)
+  const pages = usePages(editor, tab.id, options, paged)
+  const { starts } = pages
   const scroller = useRef<HTMLElement>(null)
   const [space, setSpace] = useState(window.innerWidth)
   useTypewriter(editor, scroller, typewriter)
 
-  useLayoutEffect(() => { if (editor) onReport(slot, { editor, starts }) }, [editor, starts, slot, onReport])
+  useLayoutEffect(() => { if (editor) onReport(slot, { editor, starts, pages }) }, [editor, pages, slot, onReport])
   useLayoutEffect(() => () => onReport(slot), [slot, onReport])
   useLayoutEffect(() => {
     if (!scroller.current) return
@@ -69,7 +71,7 @@ export function ScriptPane({ draft, tab, slot, active, beside, options, paged, r
         <article className={`manuscript format-${format}`} style={paged ? { minHeight: pagesHeight(page, count) } : undefined} onClick={event => {
           if (event.target === event.currentTarget) editor?.commands.focus()
         }}>
-          {paged && <PageSheets page={page} count={count} />}
+          {paged && <PageSheets page={page} pages={pages} revisions={draft.revisions} />}
           <EditorContent editor={editor} />
         </article>
       </div>
