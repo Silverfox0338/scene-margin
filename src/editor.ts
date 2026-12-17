@@ -268,7 +268,7 @@ function readProduction(node: PMNode): Pick<Block, 'revision'> & PageLock {
   return { ...(isRevisionId(revision) ? { revision } : {}), ...(label ? { pageLock: label, ...(within(pageLockAt, 1, 250_000) ? { pageLockAt } : {}) } : {}) }
 }
 
-function blockJSON(block: Block): JSONContent {
+export function blockJSON(block: Block): JSONContent {
   const { kind, text, spans = [], image, table, dual, ...attributes } = block
   if (kind === 'image' && image) return { type: 'scriptImage', attrs: { ...image, ...productionAttrs(block) } }
   if (kind === 'dual' && dual) return { type: 'scriptDual', attrs: productionAttrs(block), content: dual.map(side => ({ type: 'dualSide', content: side.map(blockJSON) })) }

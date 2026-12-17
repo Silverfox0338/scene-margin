@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { ArrowRight, Play, RotateCcw, Undo2 } from 'lucide-react'
 import type { Block } from './model'
+import { npcFor, type Npc } from './npcs'
 import { choose, readScene, startScene, startingValues, type Line, type Values } from './playtest'
 import { sceneTitle } from './branches'
 import { typeNames, type GameVariable } from './variables'
@@ -18,8 +19,8 @@ type Step = { scene: number | null; values: Values; logLength: number; ending?: 
  * Plays the open tab as a player would: lines, then the choices that are open, with every variable's value at
  * hand. Edits to the script show at once, so a scene can be fixed and played again without starting over.
  */
-export function PlaytestPanel({ blocks, variables = [], cursor, onJump }: {
-  blocks: Block[]; variables?: GameVariable[];
+export function PlaytestPanel({ blocks, variables = [], npcs = [], cursor, onJump }: {
+  blocks: Block[]; variables?: GameVariable[]; npcs?: Npc[];
   /** The block the cursor is in, to start from its scene. */
   cursor: number;
   onJump: (index: number) => void;
@@ -79,7 +80,7 @@ export function PlaytestPanel({ blocks, variables = [], cursor, onJump }: {
     </div>
     <ol className="playtest-log" ref={story} aria-label="Story so far">
       {log.map((entry, index) => <li key={index} className={`playtest-${entry.type}${entry.type === 'line' ? ` kind-${entry.line.kind}` : ''}`}>
-        {entry.type === 'scene' ? entry.title : entry.type === 'line' ? entry.line.text : entry.type === 'chose' ? <><span className="sr-only">You chose: </span>{entry.text}</> : entry.text}
+        {entry.type === 'scene' ? entry.title : entry.type === 'line' ? <LineText line={entry.line} npcs={npcs} /> : entry.type === 'chose' ? <><span className="sr-only">You chose: </span>{entry.text}</> : entry.text}
       </li>)}
     </ol>
     <section className="playtest-scene" aria-label="Current scene" aria-live="polite">
@@ -87,7 +88,7 @@ export function PlaytestPanel({ blocks, variables = [], cursor, onJump }: {
         : !scene ? <><p className="inline-error">The script changed here, so this scene can’t be found.</p><button className="button quiet" onClick={() => setSteps([])}>Restart</button></>
         : <>
           <h3><button className="playtest-heading" title="Show this scene in the script" onClick={() => onJump(scene.index)}>{scene.title}</button></h3>
-          {scene.lines.map((line, index) => <p key={index} className={`kind-${line.kind}`}>{line.text}</p>)}
+          {scene.lines.map((line, index) => <p key={index} className={`kind-${line.kind}`}><LineText line={line} npcs={npcs} portrait /></p>)}
           {scene.choices.length === 0 ? <button className="button primary" onClick={() => advance([], { scene: scene.next, values: step.values })}>
             {scene.next === null ? 'Finish' : 'Continue'}<ArrowRight size={15} /></button>
             : <ul className="playtest-choices" aria-label="Choices">
@@ -112,6 +113,14 @@ export function PlaytestPanel({ blocks, variables = [], cursor, onJump }: {
       })}</dl>
     </section>}
   </div>
+}
+
+/** A line of the story. A character with a profile is named in their color, with their portrait in the current scene. */
+function LineText({ line, npcs, portrait = false }: { line: Line; npcs: Npc[]; portrait?: boolean }) {
+  const npc = line.kind === 'character' || line.kind === 'speaker' ? npcFor(line.text, npcs) : undefined
+  if (!npc) return <>{line.text}</>
+  return <span className="playtest-speaker" style={{ '--npc': npc.color } as CSSProperties}>
+    {portrait && npc.portrait && <img src={npc.portrait} alt="" />}{line.text}</span>
 }
 
 /** A number or text value. A number is kept only once what's typed reads as one, and the field shows the value it holds when left. */

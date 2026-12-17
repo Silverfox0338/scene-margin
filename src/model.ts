@@ -1,6 +1,7 @@
 import type { PageSetup, TitlePage } from './page'
 import { cleanSceneNumber } from './sceneNumbers'
 import { validWidths } from './tableModel'
+import type { Npc } from './npcs'
 import type { GameVariable } from './variables'
 
 export const blockNames = {
@@ -66,7 +67,9 @@ export type Template = {
 export type DocumentTab = { id: string; name: string; parentId: string | null; blocks: Block[]; comments?: ScriptComment[];
   /** A format for this tab alone, such as a podcast episode in a film project. Without it, the tab uses the project's. */
   format?: Format;
-  locked?: TabLocks }
+  locked?: TabLocks;
+  /** Where scenes were placed by hand in the dialog graph, by scene ID (start for the lines before the first heading). Layout only. */
+  graphLayout?: Record<string, { x: number; y: number }> }
 export type Draft = { id: string; name: string; template: Template; tabs: DocumentTab[]; updatedAt: number; revision?: string;
   page?: PageSetup; titlePage?: TitlePage; sceneNumbers?: boolean;
   /** Words spell check should accept in this script, such as invented names. */
@@ -74,7 +77,9 @@ export type Draft = { id: string; name: string; template: Template; tabs: Docume
   revisions?: Revisions;
 
   /** Variables that game script choices check and change, shared by every tab. */
-  variables?: GameVariable[] }
+  variables?: GameVariable[];
+  /** Profiles for the characters of a game script, by the name in their cues. */
+  npcs?: Npc[] }
 export type LegacyDraft = Omit<Draft, 'tabs'> & { blocks: Block[] }
 
 export const formats: Format[] = ['film', 'tv', 'stage', 'podcast', 'video', 'game', 'freeform']

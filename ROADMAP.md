@@ -57,7 +57,8 @@ The Game narrative format has Choice and Outcome elements, but a choice doesn't 
 | **Narrative export as JSON** | A plain graph of scenes, lines, choices and conditions, for engines and tools of your own. |
 | **Ink and Yarn Spinner export** | Scripts that drop straight into those engines, and Fountain that keeps links as `-> SCENE`. Ren'Py would follow with the visual novel type. |
 | **Line IDs** | A fixed ID on every line, for Yarn `#line:` tags, localization and voice recording scripts. |
-| **Node map** | A map of scenes and the choices between them. Click a scene to open it, and later drag between scenes to link them. |
+| **Node map** (in progress) | A map of scenes and the choices between them. Click a scene to open it, drag between scenes to link them, and edit a scene's lines and choices in place. |
+| **NPC profiles** (in progress) | A color, portrait and note for each character, by the name in their cues, shown in the node map and in playtest. |
 | **Path view** | Highlight one route through the script, with its word count and running time. |
 
 ## Proposed: later

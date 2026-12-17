@@ -1,5 +1,5 @@
 import { parseLocks } from './revisions'
-import { formats, list, newId, object, parseBlocks, parseComments, projectImageLimit, string, tabTemplate, type DocumentTab, type Format, type Template } from './model'
+import { formats, isSceneId, list, newId, object, parseBlocks, parseComments, projectImageLimit, string, tabTemplate, type DocumentTab, type Format, type Template } from './model'
 
 export const tabLimit = 100
 export const tabDepthLimit = 3
@@ -22,6 +22,7 @@ export function parseTabs(value: unknown, template: Template): DocumentTab[] {
       ...(own !== template ? { format } : {}),
       ...(raw.comments === undefined ? {} : { comments: parseComments(raw.comments) }),
       ...(parseLocks(raw.locked) ? { locked: parseLocks(raw.locked) } : {}),
+      ...(parseGraphLayout(raw.graphLayout) ? { graphLayout: parseGraphLayout(raw.graphLayout) } : {}),
     }
   })
   if (!tabs.length || new Set(tabs.map(tab => tab.id)).size !== tabs.length) throw new Error('A project needs at least one tab with a unique ID.')
@@ -29,6 +30,18 @@ export function parseTabs(value: unknown, template: Template): DocumentTab[] {
   if (hierarchy.length !== tabs.length || hierarchy.some(item => item.depth > tabDepthLimit)) throw new Error('The backup contains an invalid tab hierarchy.')
   if (tabs.flatMap(tab => tab.blocks).reduce((size, block) => size + (block.image?.src.length ?? 0), 0) > projectImageLimit) throw new Error('The backup contains too many embedded images.')
   return tabs
+}
+
+/** Hand-placed scene positions, leaving out any that can't be read. */
+export function parseGraphLayout(value: unknown): Record<string, { x: number; y: number }> | undefined {
+  if (typeof value !== 'object' || !value || Array.isArray(value)) return undefined
+  const layout: Record<string, { x: number; y: number }> = {}
+  for (const [key, point] of Object.entries(value).slice(0, 2000)) {
+    const { x, y } = (typeof point === 'object' && point ? point : {}) as Record<string, unknown>
+    const valid = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 1e6
+    if ((key === 'start' || isSceneId(key)) && valid(x) && valid(y)) layout[key] = { x: Math.round(x), y: Math.round(y) }
+  }
+  return Object.keys(layout).length ? layout : undefined
 }
 
 export function createTab(tabs: DocumentTab[], template: Template, parentId: string | null): DocumentTab {

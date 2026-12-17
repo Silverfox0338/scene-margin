@@ -13,6 +13,9 @@ import { ChoiceLinkDialog, type SceneOption } from './ChoiceLink'
 import { sceneTitle, writeLinks } from './branches'
 import { VariablesDialog } from './VariablesDialog'
 import { PlaytestPanel } from './PlaytestPanel'
+import { DialogGraphPane } from './DialogGraphPane'
+import { NpcDialog } from './NpcDialog'
+import { renameNpc, speakingScenes } from './npcs'
 import { variableUses } from './variables'
 import { storyProblems } from './paths'
 import { sectionEnd } from './sceneMove'
@@ -109,7 +112,10 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
   const server = useServer()
   // `tab` is always the one being written in. A pane keeps its side, and so its editor, when the other one closes.
   const active = split?.active ?? 0
-  const other = draft.tabs.find(item => item.id === split?.other && item.id !== tab.id)
+  const [graphOpen, setGraphOpen] = useState(false)
+  /** Scripts with choices can show their paths as a graph, in the place a second tab would go. */
+  const graphShown = graphOpen && tabTemplate(draft, tab).kinds.includes('choice')
+  const other = graphShown ? undefined : draft.tabs.find(item => item.id === split?.other && item.id !== tab.id)
   const panes = [{ slot: active, tab }, ...(other ? [{ slot: (active ? 0 : 1) as 0 | 1, tab: other }] : [])].sort((a, b) => a.slot - b.slot)
   const [reports, setReports] = useState<Partial<Record<0 | 1, PaneReport>>>({})
   const report = useCallback((slot: 0 | 1, next?: PaneReport) => setReports(current => ({ ...current, [slot]: next })), [])
@@ -158,6 +164,7 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
   const [detailsDialog, setDetailsDialog] = useState<{ index: number; heading: string; synopsis: string; status: SceneStatus | null }>()
   const [sceneDialog, setSceneDialog] = useState<{ index: number; heading: string; label: string; fixed: boolean; others: string[] }>()
   const [variablesOpen, setVariablesOpen] = useState(false)
+  const [npcsOpen, setNpcsOpen] = useState(false)
   const [linkDialog, setLinkDialog] = useState<{ index: number; choice: string; scenes: SceneOption[]; current: number | null; linked: boolean }>()
   const [searchMode, setSearchMode] = useState<'find' | 'replace'>()
   const [renaming, setRenaming] = useState<{ docs: PMNode[]; initial?: string }>()
@@ -183,6 +190,7 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
   }), [onProject])
   const imageSize = draft.tabs.reduce((total, item) => total + item.blocks.reduce((size, block) => size + (block.image?.src.length ?? 0), 0), 0)
   const kind = editorState?.kind ?? kinds[0]
+  const projectBlocks = useMemo(() => draft.tabs.flatMap(item => item.blocks), [draft.tabs])
   const wordCount = tab.blocks.reduce((sum, block) => sum + (plainText(block).match(/\S+/gu)?.length ?? 0), 0)
   const isMac = /Mac/.test(navigator.platform)
   const modifier = isMac ? '⌘' : 'Ctrl'
@@ -321,6 +329,10 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
     if (!editor) return
     const done = editTabs(editor.schema, draft.tabs, openEditors, doc => renameEdits(doc, from, to, mentions))
     if (Object.keys(done.contents).length) onTabContents(done.contents)
+    // A profile follows its character's new name.
+    const profiles = draft.npcs ?? []
+    const npcs = renameNpc(profiles, from, to)
+    if (npcs !== profiles) onProject({ npcs })
     setRenaming(undefined)
     editor.commands.focus(undefined, { scrollIntoView: false })
   }
@@ -339,6 +351,7 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
   }
   function toggleSplit() {
     if (other) { closePane(active ? 0 : 1); return }
+    setGraphOpen(false)
     const order = orderedTabs(draft.tabs).map(item => item.tab)
     let next = order[(order.findIndex(item => item.id === tab.id) + 1) % order.length]
     if (next.id === tab.id) {
@@ -346,6 +359,11 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
       onTabs([...draft.tabs, next])
     }
     openBeside(next.id)
+  }
+  function toggleGraph() {
+    // The graph takes the second pane, so a tab open beside this one closes.
+    if (!graphShown && split?.other) onSelectTab(tab.id, { active })
+    setGraphOpen(!graphShown)
   }
   function addTab() {
     const next = createTab(draft.tabs, draft.template, null)
@@ -538,6 +556,7 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
               { label: 'Choice leads to…', icon: <Waypoints size={16} />, separated: true, disabled: !editorState?.choice, run: openChoiceLink },
               { label: 'Go to linked scene', disabled: editorState?.target == null, run: () => { if (editor && editorState) goToTarget(editor, editorState.index) } },
               { label: 'Variables…', icon: <Variable size={16} />, run: () => setVariablesOpen(true) },
+              { label: 'NPCs…', icon: <UserRound size={16} />, run: () => setNpcsOpen(true) },
             ] : []),
             { label: 'Synopsis and status…', icon: <NotebookPen size={16} />, separated: true,
               disabled: !editorState?.heading || !outlineKinds.includes(editorState.kind), run: () => { if (editorState) openDetails(editorState.index) } },
@@ -552,7 +571,8 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
             { label: outlineOpen ? 'Hide tabs and outline' : 'Show tabs and outline', icon: <PanelLeft size={16} />, run: toggleOutline },
             { label: panelOpen ? 'Hide writing tools' : 'Show writing tools', icon: <PanelRight size={16} />, run: () => togglePanel() },
             { label: 'Comments', icon: <MessageSquare size={16} />, run: () => togglePanel('comments') },
-            ...(plays ? [{ label: 'Playtest', icon: <Play size={16} />, run: () => openPanel('playtest') }] : []),
+            ...(plays ? [{ label: 'Playtest', icon: <Play size={16} />, run: () => openPanel('playtest') },
+              { label: 'Dialog graph', icon: <Waypoints size={16} />, checked: graphShown, run: toggleGraph }] : []),
             { label: 'Two tabs side by side', icon: <Columns2 size={16} />, checked: !!other, run: toggleSplit },
             { label: 'Focus mode', icon: <Maximize size={16} />, run: toggleFocus },
             { label: 'Pages', checked: paged, separated: true, run: () => setAppearance({ view: 'pages' }) },
@@ -618,7 +638,7 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
       if (!blocks[heading]) return
       return moveBlocks(editor, heading, sectionEnd(blocks, heading), target, !keyboard)
     }} />}
-    <main className={`workspace ${other ? 'split' : ''}`} aria-label="Writing workspace" style={{ '--first': `${share}fr`, '--second': `${1 - share}fr` } as CSSProperties}>
+    <main className={`workspace ${other || graphShown ? 'split' : ''}`} aria-label="Writing workspace" style={{ '--first': `${share}fr`, '--second': `${1 - share}fr` } as CSSProperties}>
       {panes.map(({ slot, tab: shown }, order) => <Fragment key={slot}>
         {!!order && <PaneDivider share={share} stacked={stacked} onChange={setShare} />}
         <ScriptPane key={tabTemplate(draft, shown).format} draft={draft} tab={shown} slot={slot} active={slot === active} beside={other && (shown === tab ? other : tab)} options={layoutOptions} paged={paged}
@@ -629,6 +649,12 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
             {writerNotice && <p className="save-error" role="status">{writerNotice}</p>}
           </>} />
       </Fragment>)}
+      {graphShown && <>
+        <PaneDivider share={share} stacked={stacked} onChange={setShare} />
+        <DialogGraphPane editor={editor} blocks={tab.blocks} projectBlocks={projectBlocks} variables={draft.variables} npcs={draft.npcs} cursor={editorState?.index ?? 0}
+          layout={tab.graphLayout} onLayout={layout => onTabs(draft.tabs.map(item => item.id === tab.id ? { ...item, graphLayout: Object.keys(layout).length ? layout : undefined } : item))}
+          onJump={jump} onClose={() => { setGraphOpen(false); editor?.commands.focus(undefined, { scrollIntoView: false }) }} />
+      </>}
     </main>
     {panelOpen && <aside className="tools-panel" aria-label={view === 'comments' ? 'Comments' : 'Writing tools'}>
       <div className="panel-tabs"><div className="panel-tab-list" ref={tabList}>{(Object.keys(panelViews) as PanelView[]).filter(item => item !== 'playtest' || plays).map(item => <button key={item} className={view === item ? 'selected' : ''} aria-pressed={view === item} onClick={() => setView(item)}>{panelViews[item]}</button>)}</div>
@@ -652,7 +678,7 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
         }}
         onResolve={id => onComments(tab.id, comments.map(comment => comment.id === id ? { ...comment, resolved: !comment.resolved } : comment))}
         onRemove={id => { if (editor) onComments(tab.id, comments.filter(comment => comment.id !== id), removeCommentAnchor(editor, id)) }} />
-      : view === 'playtest' && plays ? <PlaytestPanel blocks={tab.blocks} variables={draft.variables} cursor={editorState?.index ?? 0} onJump={jump} />
+      : view === 'playtest' && plays ? <PlaytestPanel blocks={tab.blocks} variables={draft.variables} npcs={draft.npcs} cursor={editorState?.index ?? 0} onJump={jump} />
       : view === 'playtest' ? <p className="panel-note tools-body">Playtest works in game narrative tabs.</p>
       : <PluginToolsPanel tools={tools} kinds={kinds} onManage={() => show(nav.onPlugins)} onJump={jump} onSnippet={snippet => { if (editor) { insertBlocks(editor, snippet.blocks); closeOnPhone() } }} />}
     </aside>}
@@ -690,6 +716,8 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
     }} />}
     {variablesOpen && <VariablesDialog variables={draft.variables ?? []} uses={variableUses(draft.tabs.flatMap(item => item.blocks), draft.variables)}
       onClose={() => setVariablesOpen(false)} onSave={variables => { onProject({ variables: variables.length ? variables : undefined }); setVariablesOpen(false) }} />}
+    {npcsOpen && <NpcDialog npcs={draft.npcs ?? []} speakers={new Map([...speakingScenes(draft.tabs)].map(([name, scenes]) => [name, scenes.size]))}
+      onClose={() => setNpcsOpen(false)} onSave={npcs => { onProject({ npcs: npcs.length ? npcs : undefined }); setNpcsOpen(false) }} />}
     {linkDialog && <ChoiceLinkDialog {...linkDialog} onClose={() => setLinkDialog(undefined)} onSave={scene => {
       if (editor) setChoiceTarget(editor, linkDialog.index, scene)
       setLinkDialog(undefined)

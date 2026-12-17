@@ -32,38 +32,58 @@ export type BranchReport = {
   stuck: Set<number>;
 }
 
-/** never holds the choices, by block index, that can never show: they lead nowhere and don't let a scene read on. */
-export function branchReport(blocks: Block[], never: Set<number> = new Set()): BranchReport {
+/** A choice in a scene, and the scene heading it leads to: a block index, null when it leads nowhere, or undefined when its scene is gone. */
+export type ChoiceFlow = { index: number; block: Block; to: number | null | undefined; never: boolean }
+/** How a scene runs. start is its heading's block index, or -1 for the part before the first heading. */
+export type SceneFlow = { start: number; end: number; choices: ChoiceFlow[];
+  /** The next scene's heading when the scene carries on into it, or null when it doesn't or there is none. */
+  readsOn: number | null }
+
+/**
+ * Each scene of a tab and where it can go. never holds the choices, by block index, that can never show: they lead
+ * nowhere and don't let a scene read on. The part before the first heading starts the script, so it's always there.
+ */
+export function sceneFlows(blocks: Block[], never: Set<number> = new Set()): SceneFlow[] {
   const ids = new Map<string, number>()
   blocks.forEach((block, index) => { if (block.kind === 'scene' && block.sceneId) ids.set(block.sceneId, index) })
-  // The part before the first heading starts the script, so it counts as a scene that is always reached.
   const starts = [-1, ...blocks.flatMap((block, index) => block.kind === 'scene' ? [index] : [])]
-  const leads = new Map<number, number[]>()
+  return starts.map((start, order) => {
+    const end = starts[order + 1] ?? blocks.length
+    const choices = blocks.slice(start + 1, end).flatMap((block, offset): ChoiceFlow[] => block.kind !== 'choice' ? [] : [{
+      index: start + 1 + offset, block, never: never.has(start + 1 + offset), to: block.target ? ids.get(block.target) : null }])
+    const shown = choices.filter(choice => !choice.never)
+    const carries = !choices.length || shown.some(choice => choice.to === null)
+    return { start, end, choices, readsOn: carries && order + 1 < starts.length ? starts[order + 1] : null }
+  })
+}
+
+/** The scene headings, by block index, that a player can reach from the start (-1 stands for the opening part). */
+export function reachedScenes(flows: SceneFlow[]) {
+  const leads = new Map(flows.map(flow => [flow.start, [
+    ...flow.choices.flatMap(choice => !choice.never && typeof choice.to === 'number' ? [choice.to] : []),
+    ...(flow.readsOn === null ? [] : [flow.readsOn])]]))
+  const reached = new Set([-1])
+  const queue = [-1]
+  while (queue.length) for (const next of leads.get(queue.shift()!) ?? []) if (!reached.has(next)) { reached.add(next); queue.push(next) }
+  return reached
+}
+
+export function branchReport(blocks: Block[], never: Set<number> = new Set()): BranchReport {
+  const flows = sceneFlows(blocks, never)
   const broken = new Map<number, number>()
   const missing = new Set<number>()
   const stuck = new Set<number>()
   let links = 0
-  starts.forEach((start, order) => {
-    const end = starts[order + 1] ?? blocks.length
-    const all = blocks.slice(start + 1, end).flatMap((block, offset) => block.kind === 'choice' ? [{ block, index: start + 1 + offset }] : [])
-    const choices = all.filter(choice => !never.has(choice.index))
-    if (all.length && !choices.length && start >= 0) stuck.add(start)
-    const next: number[] = []
-    let readsOn = !all.length
-    for (const { block: choice, index } of choices) {
-      if (!choice.target) { readsOn = true; continue }
-      const found = ids.get(choice.target)
-      if (found === undefined) { missing.add(index); if (start >= 0) broken.set(start, (broken.get(start) ?? 0) + 1); continue }
-      links++
-      next.push(found)
+  for (const flow of flows) {
+    const shown = flow.choices.filter(choice => !choice.never)
+    if (flow.choices.length && !shown.length && flow.start >= 0) stuck.add(flow.start)
+    for (const choice of shown) {
+      if (choice.to === undefined) { missing.add(choice.index); if (flow.start >= 0) broken.set(flow.start, (broken.get(flow.start) ?? 0) + 1) }
+      else if (choice.to !== null) links++
     }
-    if (readsOn && order + 1 < starts.length) next.push(starts[order + 1])
-    leads.set(start, next)
-  })
-  const reached = new Set([-1])
-  const queue = [-1]
-  while (queue.length) for (const next of leads.get(queue.shift()!) ?? []) if (!reached.has(next)) { reached.add(next); queue.push(next) }
-  return { unreachable: new Set(starts.filter(start => start >= 0 && !reached.has(start))), broken, links, missing, stuck }
+  }
+  const reached = reachedScenes(flows)
+  return { unreachable: new Set(flows.flatMap(flow => flow.start >= 0 && !reached.has(flow.start) ? [flow.start] : [])), broken, links, missing, stuck }
 }
 
 /** Blocks for a file format with no links: each choice that leads to a scene names it after its text. */
