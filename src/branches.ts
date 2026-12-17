@@ -26,25 +26,34 @@ export type BranchReport = {
   broken: Map<number, number>;
   /** Choices that lead to a scene that is there. */
   links: number;
+  /** Choices, by block index, that lead to a scene that is gone. */
+  missing: Set<number>;
+  /** Scenes, by block index, with choices none of which can ever show, so a player would be stuck. */
+  stuck: Set<number>;
 }
 
-export function branchReport(blocks: Block[]): BranchReport {
+/** never holds the choices, by block index, that can never show: they lead nowhere and don't let a scene read on. */
+export function branchReport(blocks: Block[], never: Set<number> = new Set()): BranchReport {
   const ids = new Map<string, number>()
   blocks.forEach((block, index) => { if (block.kind === 'scene' && block.sceneId) ids.set(block.sceneId, index) })
   // The part before the first heading starts the script, so it counts as a scene that is always reached.
   const starts = [-1, ...blocks.flatMap((block, index) => block.kind === 'scene' ? [index] : [])]
   const leads = new Map<number, number[]>()
   const broken = new Map<number, number>()
+  const missing = new Set<number>()
+  const stuck = new Set<number>()
   let links = 0
   starts.forEach((start, order) => {
     const end = starts[order + 1] ?? blocks.length
-    const choices = blocks.slice(start + 1, end).filter(block => block.kind === 'choice')
+    const all = blocks.slice(start + 1, end).flatMap((block, offset) => block.kind === 'choice' ? [{ block, index: start + 1 + offset }] : [])
+    const choices = all.filter(choice => !never.has(choice.index))
+    if (all.length && !choices.length && start >= 0) stuck.add(start)
     const next: number[] = []
-    let readsOn = !choices.length
-    for (const choice of choices) {
+    let readsOn = !all.length
+    for (const { block: choice, index } of choices) {
       if (!choice.target) { readsOn = true; continue }
       const found = ids.get(choice.target)
-      if (found === undefined) { if (start >= 0) broken.set(start, (broken.get(start) ?? 0) + 1); continue }
+      if (found === undefined) { missing.add(index); if (start >= 0) broken.set(start, (broken.get(start) ?? 0) + 1); continue }
       links++
       next.push(found)
     }
@@ -54,7 +63,7 @@ export function branchReport(blocks: Block[]): BranchReport {
   const reached = new Set([-1])
   const queue = [-1]
   while (queue.length) for (const next of leads.get(queue.shift()!) ?? []) if (!reached.has(next)) { reached.add(next); queue.push(next) }
-  return { unreachable: new Set(starts.filter(start => start >= 0 && !reached.has(start))), broken, links }
+  return { unreachable: new Set(starts.filter(start => start >= 0 && !reached.has(start))), broken, links, missing, stuck }
 }
 
 /** Blocks for a file format with no links: each choice that leads to a scene names it after its text. */

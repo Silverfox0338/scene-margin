@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react'
 import { ArrowDown, ArrowUp, Columns2, Copy, FileText, FolderInput, LayoutTemplate, MoreHorizontal, NotebookPen, Pencil, Plus, Trash2, TriangleAlert, Unlink, X } from 'lucide-react'
-import { branchReport } from './branches'
+import { pathReport } from './paths'
 import { logicProblems } from './variables'
 import { Confirm, Dialog, FormatIcon } from './dialogs'
 import { changeTabOrder, createTab, moveTargets, orderedTabs, tabDepthLimit, tabLimit } from './documentTabs'
@@ -31,7 +31,15 @@ export function DocumentSidebar({ draft, tab, beside, index = 0, onSelect, onOpe
   // With scene numbers on, scenes show the number the page shows and other headings none.
   const labels = draft.sceneNumbers ? sceneLabels(tab.blocks) : undefined
   // Scripts with choices show which scenes nothing leads to, and which have choices that lead to a scene that is gone.
-  const branches = tabTemplate(draft, tab).kinds.includes('choice') ? branchReport(tab.blocks) : undefined
+  const branches = tabTemplate(draft, tab).kinds.includes('choice')
+    ? pathReport(tab.blocks, draft.tabs.flatMap(item => item.id === tab.id ? tab.blocks : item.blocks), draft.variables) : undefined
+  // How many choices in each scene can never show.
+  const impossible = new Map<number, number>()
+  for (const index of branches?.impossible.keys() ?? []) {
+    let scene = index
+    while (scene >= 0 && tab.blocks[scene].kind !== 'scene') scene--
+    if (scene >= 0) impossible.set(scene, (impossible.get(scene) ?? 0) + 1)
+  }
   const logic = branches ? logicProblems(tab.blocks, draft.variables) : undefined
   const closeDialog = () => setDialog(undefined)
   // The heading being dragged, and the block it would land before.
@@ -165,6 +173,10 @@ export function DocumentSidebar({ draft, tab, beside, index = 0, onSelect, onOpe
             {branches?.unreachable.has(item.index) && <small className="outline-warning" title="No choice or scene before it leads here."><Unlink size={12} aria-hidden="true" />Nothing leads here</small>}
             {branches?.broken.has(item.index) && <small className="outline-warning broken" title="Use Format, Choice leads to, on the choice to pick another scene.">
               <TriangleAlert size={12} aria-hidden="true" />{branches.broken.get(item.index) === 1 ? 'A choice leads to a missing scene' : `${branches.broken.get(item.index)} choices lead to missing scenes`}</small>}
+            {branches?.stuck.has(item.index) && <small className="outline-warning broken" title="Every choice here has a condition that can never hold.">
+              <TriangleAlert size={12} aria-hidden="true" />No choice here can ever show</small>}
+            {impossible.has(item.index) && !branches?.stuck.has(item.index) && <small className="outline-warning" title="Its condition can never hold with the values its variables can have. Rest the pointer on the condition to see why.">
+              <TriangleAlert size={12} aria-hidden="true" />{impossible.get(item.index) === 1 ? 'A choice can never show' : `${impossible.get(item.index)} choices can never show`}</small>}
             {logic?.has(item.index) && <small className="outline-warning broken" title="Rest the pointer on an underlined condition or change to see what’s wrong.">
               <TriangleAlert size={12} aria-hidden="true" />{logic.get(item.index) === 1 ? 'A condition or change has a problem' : `${logic.get(item.index)} conditions or changes have problems`}</small>}</span>
         </button>

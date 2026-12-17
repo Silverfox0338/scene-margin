@@ -21,6 +21,7 @@ import { isAlignment, isCommentId, isFontFamily, isListKind, isParagraphStyle, n
 import { Suggestions, type ExtraWords, type KnownLine } from './autocomplete'
 import { KnownWords, refreshKnownWords } from './dictionary'
 import { LogicMarks, refreshLogicMarks } from './logicMarks'
+import { possibleValues } from './paths'
 import type { GameVariable } from './variables'
 import { PageLayout } from './pageLayout'
 import { clearMarks, PluginMarks } from './pluginMarks'
@@ -381,7 +382,7 @@ export function useScriptEditor(template: Template, tab: DocumentTab, tabs: Docu
   // Tiptap compares these by identity, and would set the editor up again on each render if they were new.
   const [options] = useState(() => ({
     extensions: [ScriptDocument, ScriptBlock.configure({ kinds, format }), ScriptImage, ScriptTable, TableRow, TableCell, ScriptDual, DualSide, Text, HardBreak, Bold, Italic, Underline, Strike, Highlight.configure({ multicolor: true }), TextInk, ScriptLink, CommentAnchor, UndoRedo, SearchHighlights, PluginMarks, PageLayout,
-      TypingFlow.configure({ kinds, format }), KnownWords.configure({ words: () => accepted.current }), LogicMarks.configure({ variables: () => known.current }),
+      TypingFlow.configure({ kinds, format }), KnownWords.configure({ words: () => accepted.current }), LogicMarks.configure({ variables: () => known.current, others: () => tabList.current.filter(item => item.id !== displayed.current).flatMap(item => item.blocks) }),
       Suggestions.configure({ format, words: () => wordLists.current, variables: () => known.current.map(item => item.name), others: (): KnownLine[] => tabList.current.filter(item => item.id !== displayed.current).flatMap(item => item.blocks) })],
     enableInputRules: false,
     enablePasteRules: false,
@@ -447,7 +448,9 @@ export function useScriptEditor(template: Template, tab: DocumentTab, tabs: Docu
   useLayoutEffect(() => {
     try { if (editor && !editor.isDestroyed) refreshKnownWords(editor.view) } catch { /* Not on the page yet, and it reads the dictionary when it is. */ }
   }, [editor, dictionaryKey])
-  const variablesKey = JSON.stringify(variables)
+  // Changes in other tabs can settle conditions in this one, so what they do to the variables counts too.
+  const othersKey = variables.length ? JSON.stringify([...possibleValues(tabs.filter(item => item.id !== tab.id).flatMap(item => item.blocks), variables)].map(([name, value]) => [name, { ...value, points: [...value.points] }])) : ''
+  const variablesKey = JSON.stringify(variables) + othersKey
   useLayoutEffect(() => {
     try { if (editor && !editor.isDestroyed) refreshLogicMarks(editor.view) } catch { /* Not on the page yet, and it reads the variables when it is. */ }
   }, [editor, variablesKey])

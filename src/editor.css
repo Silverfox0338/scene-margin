@@ -247,6 +247,7 @@
 .choice-target[data-missing] { cursor: default; }
 /* Bracketed conditions and changes in choices and outcomes. They print as written. */
 .ProseMirror .script-logic { border-radius: 3px; background: color-mix(in srgb, var(--paper-link) 9%, transparent); color: var(--paper-link); }
+.ProseMirror .script-logic.logic-never { background: none; color: var(--paper-muted); text-decoration: underline dashed var(--paper-comment); text-underline-offset: .2em; }
 .ProseMirror .script-logic.logic-problem { background: none; color: inherit; text-decoration: underline wavy var(--danger); text-decoration-skip-ink: none; text-underline-offset: .2em; }
 .format-podcast .script-block[data-script-block="speaker"], .format-podcast .script-block[data-script-block="dialogue"], .format-stage .script-block[data-script-block="character"] { margin-left: 0; }
 .format-podcast .script-block[data-script-block="dialogue"], .format-video .script-block[data-script-block="voiceover"] { width: auto; }

@@ -14,6 +14,7 @@ import { sceneTitle, writeLinks } from './branches'
 import { VariablesDialog } from './VariablesDialog'
 import { PlaytestPanel } from './PlaytestPanel'
 import { variableUses } from './variables'
+import { storyProblems } from './paths'
 import { sectionEnd } from './sceneMove'
 import { HeadingDetails } from './HeadingDetails'
 import { SceneNumberDialog } from './SceneNumberDialog'
@@ -148,7 +149,7 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
   // Zero means fit the page to the window, up to full size.
   const [zoom, setZoom] = useState(0)
   const [writerNotice, setWriterNotice] = useState('')
-  const [pendingExport, setPendingExport] = useState<{ format: string; losses: ExportLoss[]; run: () => void }>()
+  const [pendingExport, setPendingExport] = useState<{ format: string; losses: ExportLoss[]; story: ExportLoss[]; run: () => void }>()
   const [detailsDialog, setDetailsDialog] = useState<{ index: number; heading: string; synopsis: string; status: SceneStatus | null }>()
   const [sceneDialog, setSceneDialog] = useState<{ index: number; heading: string; label: string; fixed: boolean; others: string[] }>()
   const [variablesOpen, setVariablesOpen] = useState(false)
@@ -342,9 +343,13 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
     selectTab(next.id)
     if (!isNarrow()) setOutlineOpen(true)
   }
-  /** Exports straight away when nothing is lost; otherwise says what will be, and waits. */
-  function checked(format: string, losses: ExportLoss[], run: () => void) {
-    if (losses.length) setPendingExport({ format, losses, run })
+  /**
+   * Exports straight away when nothing is lost and no path in a game script is broken; otherwise says what will be
+   * lost and which paths don't work, and waits.
+   */
+  function checked(format: string, losses: ExportLoss[], run: () => void, tabs: DocumentTab[] = [tab]) {
+    const story = storyProblems(tabs, draft.tabs.flatMap(item => item.blocks), draft.variables)
+    if (losses.length || story.length) setPendingExport({ format, losses, story, run })
     else run()
   }
   /** Files with no links name the scene each choice leads to after its text. */
@@ -352,7 +357,7 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
   /** A single tab exports in its own format. */
   const exported = (all: boolean): Draft => all ? draft : { ...draft, template }
   function exportText(all = false) {
-    checked('Plain text', checkPlainText(draft, all ? tabsInOrder(draft) : [tab]), () => writeText(all))
+    checked('Plain text', checkPlainText(draft, all ? tabsInOrder(draft) : [tab]), () => writeText(all), all ? tabsInOrder(draft) : [tab])
   }
   function writeText(all: boolean) {
     const text = (blocks: Block[]) => writeLinks(blocks).map(plainText).join('\n\n')
@@ -361,11 +366,11 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
   }
   function exportScript(all = false) {
     const tabs = all ? tabsInOrder(draft) : [tab]
-    checked('Final Draft', checkFinalDraft(exported(all), tabs), () => download(`${fileName(draft)}.fdx`, exportFinalDraft(exported(all), linkText(tabs)), 'application/xml;charset=utf-8'))
+    checked('Final Draft', checkFinalDraft(exported(all), tabs), () => download(`${fileName(draft)}.fdx`, exportFinalDraft(exported(all), linkText(tabs)), 'application/xml;charset=utf-8'), tabs)
   }
   function exportDocx(all = false) {
     const tabs = all ? tabsInOrder(draft) : [tab]
-    checked('Word', checkWord(exported(all), tabs), () => downloadBytes(`${fileName(draft)}.docx`, exportWord(exported(all), linkText(tabs)), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'))
+    checked('Word', checkWord(exported(all), tabs), () => downloadBytes(`${fileName(draft)}.docx`, exportWord(exported(all), linkText(tabs)), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'), tabs)
   }
   function printDocument(all = false) {
     flushSync(() => setPrinting(all ? 'all' : 'tab'))
@@ -592,8 +597,11 @@ export function Writer({ draft, tab, split, status, plugins, host, onEdit, onRen
         </select><ChevronDown size={12} /></label></div>
     </footer>
     <PluginDialogs tools={tools} />
-    {pendingExport && <Dialog title={`Export to ${pendingExport.format}?`} description={`${pendingExport.format} has no place for some of this script:`} onClose={() => setPendingExport(undefined)}>
-      <ul className="export-losses">{pendingExport.losses.map(loss => <li key={loss.id}>{loss.text}</li>)}</ul>
+    {pendingExport && <Dialog title={`Export to ${pendingExport.format}?`} description={pendingExport.losses.length ? `${pendingExport.format} has no place for some of this script:` : 'Some paths through this game script don’t work:'} onClose={() => setPendingExport(undefined)}>
+      {pendingExport.losses.length > 0 && <ul className="export-losses">{pendingExport.losses.map(loss => <li key={loss.id}>{loss.text}</li>)}</ul>}
+      {pendingExport.story.length > 0 && <section className="story-problems" aria-label="Story problems">
+        {pendingExport.losses.length > 0 && <h3>Some paths through this game script don’t work</h3>}
+        <ul className="export-losses">{pendingExport.story.map(problem => <li key={problem.id}>{problem.text}</li>)}</ul></section>}
       <p className="panel-note">The script in Scene Margin stays as it is.</p>
       <div className="dialog-actions"><button className="button quiet" autoFocus onClick={() => setPendingExport(undefined)}>Cancel</button>
         <button className="button primary" onClick={() => { pendingExport.run(); setPendingExport(undefined) }}>Export anyway</button></div>
